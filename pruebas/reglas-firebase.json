@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "$node": {
+      ".read": "auth != null && !$node.beginsWith('quote')",
+      ".write": "auth != null && !$node.beginsWith('quote')"
+    }
+  }
+}

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { importCatalog } from '../lib/catalog';
+import { readFileSync } from 'node:fs';
 import { extractRequest } from '../lib/extractor';
+import { isDatabaseOf } from '../lib/firebase';
 import { readSheet, readText } from '../lib/request';
 import { parseNumber } from '../lib/table';
 
@@ -61,4 +63,16 @@ test('importa las columnas del listado real y cuadra el total', async () => {
   assert.equal(r.warnings.filter((w) => /no cuadra/.test(w)).length, 1);
   const again = await importCatalog(Buffer.from(csv), 'l.csv');
   assert.deepEqual(again.items.map((i) => i.code), r.items.map((i) => i.code), 'los códigos provisionales no cambian');
+});
+
+test('no confunde la base de pruebas con la de producción', () => {
+  assert.ok(isDatabaseOf('crm', 'https://crm-default-rtdb.firebaseio.com/'));
+  assert.ok(isDatabaseOf('crm', 'https://crm.firebaseio.com'));
+  assert.ok(!isDatabaseOf('crm', 'https://crm-test-default-rtdb.firebaseio.com'));
+  assert.ok(!isDatabaseOf('crm-test', 'https://crm-default-rtdb.firebaseio.com'));
+});
+
+test('el catálogo ficticio de pruebas se importa', async () => {
+  const r = await importCatalog(readFileSync('pruebas/catalogo-ficticio.csv'), 'catalogo-ficticio.csv');
+  assert.deepEqual(r.items.map((i) => i.price), [28000, 1125000, 45000, 93100, 85000, null]);
 });

@@ -136,6 +136,15 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 
 **Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
 
+**Ambiente de pruebas.** Necesita su propio proyecto de Firebase, porque el CRM escribe directo en la base que indiquen las variables `VITE_FIREBASE_*`:
+
+1. Crea el proyecto con Authentication (correo y contraseña, y anónimo) y Realtime Database, y pega las reglas de `pruebas/reglas-firebase.json`.
+2. En Netlify, da a las variables `VITE_FIREBASE_*` y `FIREBASE_SERVICE_ACCOUNT` un valor propio para la rama `test` y para las vistas previas. Los valores entran al compilar: vuelve a publicar después de cambiarlos.
+3. Crea usuarios y datos ficticios con `node pruebas/sembrar.mjs <clave.json> <url-de-la-base> <id-del-proyecto>`. Se detiene si la base ya tiene datos.
+4. En Catálogo, carga `pruebas/catalogo-ficticio.csv`.
+
+La función se niega a trabajar si la cuenta de servicio, la base y `VITE_FIREBASE_PROJECT_ID` no son del mismo proyecto.
+
 En local, `npm run dev` no ejecuta las funciones: usa `netlify dev`.
 
 **Pruebas:** `npm test` cubre la interfaz y `npm run test:netlify` el servidor.
