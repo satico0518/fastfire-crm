@@ -119,6 +119,27 @@ El proyecto utiliza servicios estáticos para interactuar con Firebase. No hay e
 
 Todos los métodos devuelven `ServiceResponse { result: "OK"|"ERROR", message?, errorMessage? }`.
 
+## Módulo de cotizaciones
+
+Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también entran). El navegador no lee ni escribe estos datos en Firebase: todo pasa por la función `POST /api/quotes` (`netlify/functions/quotes.ts`), que valida la sesión, los permisos, los consecutivos y la aprobación.
+
+- `src/utils/quotes/`: reglas puras (coincidencias, precios, estados, correo, PDF).
+- `netlify/lib/`: acceso a datos, lectura de solicitudes, Excel e IA.
+- Nodos en la base: `quoteConfig`, `quoteCatalog`, `quotePrices`, `quotes`, `quoteIndex`, `quoteCounters`. Las tareas van en `tasks`.
+
+**Puesta en marcha**
+
+1. En Netlify, define las variables del bloque de cotizaciones de `.env.example`. `VITE_FIREBASE_DATABASE_URL` y `VITE_FIREBASE_PROJECT_ID` deben estar disponibles también para las funciones.
+2. En las reglas de Firebase, niega la lectura y escritura del cliente en los nodos `quote*`. Una regla `auth != null` en la raíz los dejaría abiertos, porque las reglas de la raíz se heredan.
+3. Asigna el permiso Cotizaciones a los usuarios.
+4. En Parámetros, confirma AIU e IVA, el último consecutivo y el grupo de las tareas. En Catálogo, carga el listado.
+
+**Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
+
+En local, `npm run dev` no ejecuta las funciones: usa `netlify dev`.
+
+**Pruebas:** `npm test` cubre la interfaz y `npm run test:netlify` el servidor.
+
 ## Instalación
 
 1. Clona el repositorio:

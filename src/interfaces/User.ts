@@ -1,4 +1,4 @@
-export type Access = 'TYG'|'ADMIN'|'PURCHASE'|'PROVIDER'|'FORMATER'|'PLANNER'|'MANAGER'
+export type Access = 'TYG'|'ADMIN'|'PURCHASE'|'PROVIDER'|'FORMATER'|'PLANNER'|'MANAGER'|'QUOTES'
 export interface User {
     id?: string,
     key?: string,

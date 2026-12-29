@@ -16,6 +16,7 @@ import { FormatsPage } from "../pages/formats/FormatsPage";
 import { AgendaMantenimientosPage } from "../pages/agenda-mantenimientos/AgendaMantenimientosPage";
 import { PublicFormatPage } from "../pages/formats/PublicFormatPage";
 import { PublicFormatResultsPage } from "../pages/formats/PublicFormatResultsPage";
+import { QuotesPage } from "../pages/quotes/QuotesPage";
 import { useAuthStore } from "../stores";
 
 export const AppRouter = () => {
@@ -55,6 +56,9 @@ export const AppRouter = () => {
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route path="/agenda-mantenimientos" element={<AgendaMantenimientosPage />} />
+        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/cotizaciones" element={<QuotesPage />} />
         </Route>
         <Route path="/public-format/:formatId" element={<PublicFormatPage />} />
         <Route path="/public-format-results/:formatId" element={<PublicFormatResultsPage />} />

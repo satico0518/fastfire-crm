@@ -43,6 +43,8 @@ export const translateAccess = (access: Access) => {
       return "AGENDA PLANNER";
     case "MANAGER":
       return "MANAGER";
+    case "QUOTES":
+      return "COTIZACIONES";
     default:
       return "NA";
   }

@@ -1,0 +1,156 @@
+import { useCallback, useState } from "react";
+import { Alert, Button, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import { QuotesState, QuoteStatus, QuoteView } from "../../interfaces/Quote";
+import { QuotesService } from "../../services/quotes.service";
+import { buildEmail, quoteFileName } from "../../utils/quotes/email";
+import { buildPdf, download, EXCEL_TYPE } from "../../utils/quotes/files";
+import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
+import { canApprove, NEXT, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
+import { QuoteLineCard } from "./QuoteLineCard";
+import { useQuoteAction, useQuoteData } from "./useQuoteAction";
+
+const ACTION: Record<QuoteStatus, string> = {
+  por_aprobar: "Pedir aprobación", borrador: "Pedir ajustes", aprobada: "Aprobar", enviada: "Marcar como enviada", negociacion: "En negociación", ganada: "Ganada", perdida: "Perdida",
+};
+const ASK: Partial<Record<QuoteStatus, string>> = { borrador: "¿Qué se debe ajustar?", perdida: "¿Por qué se perdió?" };
+
+interface Props { id: string; state: QuotesState; onBack: () => void; onOpen: (id: string) => void }
+
+export const QuoteDetail = ({ id, state, onBack, onOpen }: Props) => {
+  const { data: q, reload } = useQuoteData(useCallback(() => QuotesService.get(id), [id]));
+  return (
+    <Stack spacing={2}>
+      <Button startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ alignSelf: "flex-start" }}>Cotizaciones</Button>
+      {q && <Detail key={q.id} q={q} state={state} reload={reload} onOpen={onOpen} />}
+    </Stack>
+  );
+};
+
+const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState; reload: () => Promise<void>; onOpen: (id: string) => void }) => {
+  const { run, notify } = useQuoteAction();
+  const [asking, setAsking] = useState<QuoteStatus | null>(null);
+  const [note, setNote] = useState("");
+  const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", requestedBy: q.requestedBy.key });
+  const [extra, setExtra] = useState({ description: "", quantity: "", unit: "" });
+
+  const editable = q.status === "borrador";
+  const open = q.lines.filter((l) => l.issues.length).length;
+  const mayApprove = canApprove(q, state.user);
+  const blocked = (editable && (open > 0 || !q.config.confirmed)) || (q.status === "por_aprobar" && !mayApprove);
+
+  const change = (status: QuoteStatus, reason?: string) => run(async () => {
+    const { taskClosed } = await QuotesService.setStatus(q.id, status, reason);
+    setAsking(null);
+    setNote("");
+    await reload();
+    if (status === "por_aprobar") notify(`Lista para que la apruebe ${q.requestedBy.name} o un administrador`);
+    else if (status === "enviada") notify(taskClosed ? "Enviada. La tarea del CRM quedó cerrada" : "Enviada. No encontré su tarea para cerrarla", taskClosed ? "success" : "warning");
+    else notify(`Estado: ${STATUS_TEXT[status]}`);
+  });
+
+  const excel = async () => ({ name: `${quoteFileName(q)}.xlsx`, type: EXCEL_TYPE, ...(await QuotesService.excel(q.id)) });
+  const pdf = () => ({ name: `${quoteFileName(q)}.pdf`, type: "application/pdf", base64: buildPdf(q) });
+
+  const copyNotice = () => run(async () => {
+    const link = `${window.location.origin}/cotizaciones?id=${q.id}`;
+    await navigator.clipboard.writeText(`Cotización ${q.number} v${q.version} para ${q.customer}: ${money(q.totals.total)}, ${q.lines.length} ítems. ${q.requestedBy.name}, por favor revisar y aprobar: ${link}`);
+    notify("Aviso copiado para WhatsApp");
+  });
+
+  return (
+    <>
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="h5" component="h1">{q.number} v{q.version} · {q.customer}</Typography>
+        <Typography color="text.secondary">{STATUS_TEXT[q.status]} · {TYPE_TEXT[q.type]} · Ruta {q.route} · {q.businessLine}</Typography>
+        <Typography color="text.secondary">
+          Solicitó: {q.requestedBy.name}{q.approvedBy && q.approvedAt ? ` · Aprobó: ${q.approvedBy}, ${shortDate(q.approvedAt)}` : ""}
+        </Typography>
+        <Typography sx={{ mt: 1 }}>
+          Subtotal {money(q.totals.subtotal)}{q.totals.discount ? ` · Descuento ${money(q.totals.discount)}` : ""} · <strong>Total {money(q.totals.total)}</strong>
+        </Typography>
+        {q.reviewNote && <Alert severity="info" sx={{ mt: 1 }}>Ajustes pedidos por {q.reviewNote}</Alert>}
+        {q.lostReason && <Alert severity="info" sx={{ mt: 1 }}>Motivo de pérdida: {q.lostReason}</Alert>}
+        {editable && open > 0 && <Typography color="warning.main" sx={{ mt: 1 }}>{open} de {q.lines.length} ítems por resolver</Typography>}
+        {editable && !q.config.confirmed && <Typography color="warning.main">Falta que un administrador confirme el AIU y el IVA en Parámetros.</Typography>}
+        {q.status === "por_aprobar" && !mayApprove && (
+          <Typography color="text.secondary" sx={{ mt: 1 }}>La aprueba {q.discount ? "un administrador, porque tiene descuento" : `${q.requestedBy.name} o un administrador`}.</Typography>
+        )}
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
+          {NEXT[q.status].map((s) => (
+            <Button key={s} variant={["por_aprobar", "aprobada", "enviada"].includes(s) ? "contained" : "outlined"} disabled={blocked}
+              onClick={() => (ASK[s] ? setAsking(s) : change(s))}>{ACTION[s]}</Button>
+          ))}
+          <Button variant="outlined" onClick={() => run(async () => { const f = await excel(); download(f.name, f.type, f); })}>Excel</Button>
+          <Button variant="outlined" onClick={() => run(async () => { const f = pdf(); download(f.name, f.type, f); })}>PDF</Button>
+          {(q.status === "aprobada" || q.status === "enviada") && (
+            <Button variant="outlined" onClick={() => run(async () => download(`${quoteFileName(q)}.eml`, "message/rfc822", buildEmail(q, [await excel(), pdf()])))}>Preparar correo</Button>
+          )}
+          {q.status === "por_aprobar" && <Button variant="outlined" onClick={copyNotice}>Copiar aviso para WhatsApp</Button>}
+          {!editable && q.status !== "por_aprobar" && (
+            <Button variant="outlined" onClick={() => run(async () => onOpen((await QuotesService.newVersion(q.id)).id))}>Nueva versión</Button>
+          )}
+        </Stack>
+        {asking && (
+          <Stack component="form" direction="row" spacing={1} sx={{ mt: 2 }} onSubmit={(e: React.FormEvent) => { e.preventDefault(); void change(asking, note); }}>
+            <TextField size="small" fullWidth required autoFocus label={ASK[asking]} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Button type="submit" variant="contained">Guardar</Button>
+          </Stack>
+        )}
+        {q.status === "aprobada" && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Envía el correo desde tu programa y luego márcala como enviada. Así se cierra la tarea.</Typography>}
+      </Paper>
+
+      {editable && q.doubts.length > 0 && (
+        <Alert severity="warning">Dudas de la lectura:<ul style={{ margin: 0, paddingLeft: 20 }}>{q.doubts.map((d) => <li key={d}>{d}</li>)}</ul></Alert>
+      )}
+      {q.lines.map((l) => (
+        // La clave cambia con el producto y sus alertas para que los campos muestren lo guardado.
+        <QuoteLineCard key={`${l.id}-${l.item?.code}-${l.item?.price}-${l.quantity}-${l.unit}-${l.issues.length}`} quoteId={q.id} line={l} editable={editable} reload={reload} />
+      ))}
+
+      {editable && (
+        <>
+          <Paper sx={{ p: 2 }}>
+            <Stack component="form" direction="row" spacing={1} useFlexGap flexWrap="wrap" onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              void run(async () => {
+                await QuotesService.addLine(q.id, { ...extra, quantity: parseAmount(extra.quantity) || 0 });
+                setExtra({ description: "", quantity: "", unit: "" });
+                await reload();
+              });
+            }}>
+              <TextField size="small" required label="Agregar ítem" sx={{ flex: "1 1 260px" }} value={extra.description} onChange={(e) => setExtra({ ...extra, description: e.target.value })} />
+              <TextField size="small" required label="Cantidad" sx={{ width: 110 }} value={extra.quantity} onChange={(e) => setExtra({ ...extra, quantity: e.target.value })} />
+              <TextField size="small" label="Unidad" sx={{ width: 100 }} value={extra.unit} onChange={(e) => setExtra({ ...extra, unit: e.target.value })} />
+              <Button type="submit" variant="outlined">Agregar</Button>
+            </Stack>
+          </Paper>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="subtitle1" gutterBottom>Condiciones</Typography>
+            <Stack component="form" direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="flex-start" onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              void run(async () => {
+                await QuotesService.setTerms(q.id, { ...terms, discount: terms.discount.trim() ? parsePercent(terms.discount) : 0 });
+                await reload();
+                notify("Condiciones guardadas");
+              });
+            }}>
+              <TextField size="small" label="Descuento (%)" sx={{ width: 160 }} value={terms.discount} onChange={(e) => setTerms({ ...terms, discount: e.target.value })} helperText="Lo aprueba un administrador" />
+              <TextField size="small" label="Forma de pago" sx={{ flex: "1 1 260px" }} value={terms.paymentTerms} onChange={(e) => setTerms({ ...terms, paymentTerms: e.target.value })} helperText="Vacía: usa la general" />
+              <TextField size="small" select label="Solicita y aprueba" sx={{ width: 220 }} value={state.users.some((u) => u.key === terms.requestedBy) ? terms.requestedBy : ""} onChange={(e) => setTerms({ ...terms, requestedBy: e.target.value })}>
+                {state.users.map((u) => <MenuItem key={u.key} value={u.key}>{u.name}</MenuItem>)}
+              </TextField>
+              <Button type="submit" variant="outlined">Guardar</Button>
+            </Stack>
+          </Paper>
+        </>
+      )}
+      {q.followups.length > 0 && (
+        <Paper sx={{ p: 2 }}>
+          <Typography variant="subtitle1">Seguimiento</Typography>
+          {q.followups.map((f) => <Typography key={f.at} variant="body2" color="text.secondary">{shortDate(f.at)}, {f.by}: {f.note}</Typography>)}
+        </Paper>
+      )}
+    </>
+  );
+};

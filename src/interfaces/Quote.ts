@@ -1,0 +1,151 @@
+export interface CatalogItem {
+  code: string;
+  description: string;
+  unit: string;
+  /** COP antes de IVA. null = hay que pedirlo al proveedor. */
+  price: number | null;
+  supplier?: string;
+  brand?: string;
+  priceDate?: string; // YYYY-MM-DD
+  synonyms: string[];
+}
+
+export interface RequestLine {
+  description: string;
+  quantity: number;
+  unit: string;
+}
+
+/** Obra lleva AIU; diseño y suministro, solo IVA. */
+export type QuoteType = 'obra' | 'diseno' | 'suministro';
+/** A: cantidades validadas por Diseño. B: cuadro de cantidades del cliente. */
+export type QuoteRoute = 'A' | 'B';
+
+export interface QuoteRequest {
+  customer: string;
+  contact?: string;
+  email?: string;
+  phone?: string;
+  type: QuoteType;
+  route: QuoteRoute;
+  businessLine?: string;
+  /** Descuento sobre el subtotal, de 0 a 1. */
+  discount?: number;
+  /** Reemplaza la forma de pago general cuando se negocia otra. */
+  paymentTerms?: string;
+  lines: RequestLine[];
+}
+
+/** 'confirmado' = una persona eligió o validó el producto. */
+export type MatchStatus = 'auto' | 'revisar' | 'sin_match' | 'confirmado';
+
+export interface Match {
+  line: RequestLine;
+  status: MatchStatus;
+  item: CatalogItem | null;
+  score: number;
+  candidates: { item: CatalogItem; score: number }[];
+}
+
+export interface QuoteConfig {
+  iva: number;
+  aiu: { administracion: number; imprevistos: number; utilidad: number };
+  maxPriceAgeDays: number;
+  validityDays: number;
+  paymentTerms: string;
+  /** false mientras nadie de la empresa haya validado los porcentajes. Bloquea la aprobación. */
+  confirmed: boolean;
+  /** Va en copia del correo al cliente (PROC-COM-001, 5.6). */
+  directorEmail: string;
+  /** Último consecutivo usado fuera del CRM, por año. */
+  lastConsecutive: { year: number; number: number };
+  /** Grupo y responsable de la tarea que se crea con cada cotización. */
+  taskWorkgroupKey: string;
+  taskOwnerKey: string;
+  /** Tope de lecturas con IA por mes. 0 la apaga. */
+  aiMonthlyLimit: number;
+}
+
+export type QuoteStatus = 'borrador' | 'por_aprobar' | 'aprobada' | 'enviada' | 'negociacion' | 'ganada' | 'perdida';
+
+export interface QuoteLine extends RequestLine {
+  id: string;
+  status: MatchStatus;
+  score: number;
+  itemCode: string | null;
+  /** Producto y precio congelados al pedir la aprobación. */
+  item: CatalogItem | null;
+  priceRequest: { supplier: string; at: number } | null;
+}
+
+export interface QuoteUser { key: string; name: string; isAdmin: boolean }
+export interface QuotePerson { key: string; name: string }
+export interface QuoteFollowup { note: string; by: string; at: number }
+
+export interface Quote extends Omit<QuoteRequest, 'lines'> {
+  id: string;
+  /** Aumenta con cada cambio. */
+  rev: number;
+  number: string;
+  year: number;
+  consecutive: number;
+  version: number;
+  status: QuoteStatus;
+  businessLine: string;
+  discount: number;
+  /** Quien solicitó la cotización: es quien la aprueba (PROC-COM-001, 5.5). */
+  requestedBy: QuotePerson;
+  createdBy: QuotePerson;
+  createdAt: number;
+  approvedBy: string | null;
+  approvedAt: number | null;
+  sentAt: number | null;
+  reviewNote: string | null;
+  lostReason: string | null;
+  taskKey: string | null;
+  doubts: string[];
+  lines: QuoteLine[];
+  /** Parámetros congelados al pedir la aprobación. */
+  config: QuoteConfig | null;
+  followups: QuoteFollowup[];
+  history: { status: QuoteStatus; by: string; at: number; note?: string }[];
+}
+
+/** Resumen para las listas: evita descargar todas las cotizaciones. */
+export type QuoteSummary = Pick<Quote,
+  'id' | 'rev' | 'number' | 'version' | 'status' | 'customer' | 'type' | 'route' | 'businessLine' | 'requestedBy' | 'createdAt' | 'sentAt' | 'approvedBy' | 'lostReason'
+> & { contact: string | null; email: string | null; phone: string | null; total: number; lastFollowup: QuoteFollowup | null };
+
+export interface QuoteTotals { subtotal: number; discount: number; administracion: number; imprevistos: number; utilidad: number; iva: number; total: number }
+
+export interface QuoteLineView extends RequestLine {
+  id: string;
+  status: MatchStatus;
+  item: CatalogItem | null;
+  candidates: CatalogItem[];
+  issues: { code: string; text: string }[];
+  differences: string[];
+}
+
+export interface QuoteView extends Omit<Quote, 'lines' | 'config'> {
+  config: QuoteConfig;
+  totals: QuoteTotals;
+  lines: QuoteLineView[];
+}
+
+export interface ReadRequest {
+  customer: string;
+  contact: string | null;
+  email: string | null;
+  phone: string | null;
+  lines: RequestLine[];
+  doubts: string[];
+}
+
+export interface MissingPrice extends RequestLine {
+  quoteId: string; number: string; customer: string; lineId: string; item: CatalogItem | null; supplier: string; requestedAt: number | null;
+}
+
+export interface FollowupDue extends QuoteSummary { due: number; overdue: boolean }
+
+export interface QuotesState { user: QuoteUser; users: QuotePerson[]; config: QuoteConfig; ai: boolean; aiUsed: number; products: number }

@@ -1,0 +1,5 @@
+# Solo configura las funciones: el resto sigue como está en el panel de Netlify.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin"]

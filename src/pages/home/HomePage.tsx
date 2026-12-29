@@ -35,6 +35,14 @@ const quickLinks = [
     permission: 'PURCHASE',
   },
   {
+    title: 'Cotizaciones',
+    description: 'Prepara, aprueba y da seguimiento a las cotizaciones',
+    icon: '🧾',
+    route: '/cotizaciones',
+    color: '#ff453a',
+    permission: 'QUOTES',
+  },
+  {
     title: 'Formatos',
     description: 'Accede y gestiona los formatos técnicos y documentos',
     icon: '📄',

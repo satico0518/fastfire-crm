@@ -9,11 +9,13 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "jest",
+    "test:netlify": "jest -c jest.netlify.config.cjs",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage --forceExit",
-    "test:ci": "jest --ci --coverage --forceExit"
+    "test:ci": "jest --ci --coverage --forceExit && npm run test:netlify"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@emotion/react": "^11.13.3",
     "@emotion/styled": "^11.13.0",
     "@fontsource/roboto": "^5.1.0",
@@ -24,6 +26,7 @@
     "@types/react-signature-canvas": "^1.0.7",
     "browser-image-compression": "^2.0.2",
     "dayjs": "^1.11.13",
+    "exceljs": "^4.4.0",
     "firebase": "^12.10.0",
     "firebase-admin": "^13.7.0",
     "jspdf": "^4.2.1",
@@ -36,6 +39,7 @@
     "react-signature-canvas": "^1.1.0-alpha.2",
     "uuid": "^10.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-latest/xlsx-latest.tgz",
+    "zod": "^4.6.7",
     "zustand": "^5.0.0-rc.2"
   },
   "devDependencies": {

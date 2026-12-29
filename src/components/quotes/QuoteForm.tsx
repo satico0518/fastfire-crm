@@ -1,0 +1,118 @@
+import { useState } from "react";
+import { Alert, Box, Button, IconButton, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import { QuoteRoute, QuotesState, QuoteType, ReadRequest } from "../../interfaces/Quote";
+import { QuotesService } from "../../services/quotes.service";
+import { amountText, parseAmount } from "../../utils/quotes/format";
+import { TYPE_TEXT } from "../../utils/quotes/quote";
+import { useQuoteAction } from "./useQuoteAction";
+
+interface Row { key: number; description: string; quantity: string; unit: string }
+interface Fields { customer: string; contact: string; email: string; phone: string; businessLine: string; type: string; route: string; requestedBy: string }
+
+const EMPTY: Fields = { customer: "", contact: "", email: "", phone: "", businessLine: "PCI", type: "", route: "", requestedBy: "" };
+
+export const QuoteForm = ({ state, onCreated }: { state: QuotesState; onCreated: (id: string) => void }) => {
+  const { run, notify } = useQuoteAction();
+  const [text, setText] = useState("");
+  const [fields, setFields] = useState<Fields>(EMPTY);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [doubts, setDoubts] = useState<string[]>([]);
+
+  const show = (r: ReadRequest) => {
+    setFields({ ...fields, customer: r.customer, contact: r.contact ?? "", email: r.email ?? "", phone: r.phone ?? "" });
+    setRows(r.lines.map((l, key) => ({ key, description: l.description, quantity: amountText(l.quantity), unit: l.unit })));
+    setDoubts(r.doubts);
+    notify(`${r.lines.length} ítem(s) leídos`);
+  };
+  const setRow = (key: number, change: Partial<Row>) => setRows((all) => all && all.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const field = (name: keyof Fields) => ({
+    size: "small" as const, value: fields[name], onChange: (e: { target: { value: string } }) => setFields({ ...fields, [name]: e.target.value }),
+  });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const lines = (rows ?? [])
+        .filter((r) => r.description.trim())
+        .map((r) => ({ description: r.description.trim(), quantity: parseAmount(r.quantity) || 0, unit: r.unit.trim() }));
+      const { requestedBy, type, route, ...customer } = fields;
+      const { id } = await QuotesService.create({ ...customer, type: type as QuoteType, route: route as QuoteRoute, lines }, requestedBy, doubts);
+      onCreated(id);
+    });
+  };
+
+  return (
+    <Stack spacing={2}>
+      {!state.products && <Alert severity="warning">El catálogo está vacío. Carga el listado de productos antes de cotizar.</Alert>}
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="h6" component="h2" gutterBottom>Solicitud del cliente</Typography>
+        <TextField
+          fullWidth multiline minRows={5} maxRows={14} value={text} onChange={(e) => setText(e.target.value)} label="Pega el correo o mensaje"
+          helperText={state.ai ? undefined : 'Un ítem por línea, por ejemplo: 120 und sprinkler colgante 1/2". Para leer PDF, fotos y correos sin formato falta conectar la IA.'}
+        />
+        <Stack direction="row" spacing={1} sx={{ mt: 2 }} useFlexGap flexWrap="wrap">
+          <Button variant="contained" onClick={() => run(async () => show(await QuotesService.readText(text)))}>Leer texto</Button>
+          <Button component="label" variant="outlined" startIcon={<UploadFileIcon />}>
+            {state.ai ? "Subir Excel, CSV, PDF o foto" : "Subir Excel o CSV"}
+            <input
+              hidden type="file" accept={state.ai ? ".xlsx,.csv,.pdf,.png,.jpg,.jpeg,.webp" : ".xlsx,.csv"}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void run(async () => show(await QuotesService.readFile(file)));
+              }}
+            />
+          </Button>
+        </Stack>
+      </Paper>
+
+      {rows && (
+        <Stack component="form" spacing={2} onSubmit={submit}>
+          {doubts.length > 0 && (
+            <Alert severity="warning">
+              Revisa estas dudas:
+              <ul style={{ margin: 0, paddingLeft: 20 }}>{doubts.map((d) => <li key={d}>{d}</li>)}</ul>
+            </Alert>
+          )}
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" component="h2" gutterBottom>Cliente</Typography>
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
+              <TextField label="Nombre" required {...field("customer")} />
+              <TextField label="Contacto" {...field("contact")} />
+              <TextField label="Correo" type="email" {...field("email")} />
+              <TextField label="Teléfono" {...field("phone")} />
+              <TextField label="Tipo" select required {...field("type")}>
+                {Object.entries(TYPE_TEXT).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+              </TextField>
+              <TextField label="Ruta" select required {...field("route")}>
+                <MenuItem value="A">A: cantidades validadas por Diseño</MenuItem>
+                <MenuItem value="B">B: cuadro de cantidades del cliente</MenuItem>
+              </TextField>
+              <TextField label="Línea" {...field("businessLine")} />
+              <TextField label="Solicita y aprueba" select required {...field("requestedBy")}>
+                {state.users.map((u) => <MenuItem key={u.key} value={u.key}>{u.name}</MenuItem>)}
+              </TextField>
+            </Box>
+          </Paper>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" component="h2" gutterBottom>Ítems</Typography>
+            <Stack spacing={1.5}>
+              {rows.map((r) => (
+                <Stack key={r.key} direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                  <TextField size="small" label="Descripción" sx={{ flex: "1 1 260px" }} value={r.description} onChange={(e) => setRow(r.key, { description: e.target.value })} />
+                  <TextField size="small" label="Cantidad" sx={{ width: 110 }} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
+                  <TextField size="small" label="Unidad" sx={{ width: 100 }} value={r.unit} onChange={(e) => setRow(r.key, { unit: e.target.value })} />
+                  <IconButton aria-label="Quitar ítem" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><DeleteOutlineIcon /></IconButton>
+                </Stack>
+              ))}
+            </Stack>
+            <Button sx={{ mt: 1 }} onClick={() => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, description: "", quantity: "", unit: "" }])}>Agregar ítem</Button>
+          </Paper>
+          <Box><Button type="submit" variant="contained">Buscar en el catálogo</Button></Box>
+        </Stack>
+      )}
+    </Stack>
+  );
+};
