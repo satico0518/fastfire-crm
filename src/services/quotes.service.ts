@@ -1,6 +1,6 @@
 import { auth } from "../firebase/firebase.config";
 import {
-  CatalogItem, FollowupDue, MissingPrice, QuoteConfig, QuoteRequest, QuoteStatus, QuoteSummary, QuotesState, QuoteView, ReadRequest, RequestLine,
+  CatalogItem, FollowupDue, MissingPrice, PublicRequest, QuoteConfig, QuoteRequest, QuoteStatus, QuoteSummary, QuotesState, QuoteView, ReadRequest, RequestLine,
 } from "../interfaces/Quote";
 
 /**
@@ -55,7 +55,15 @@ export class QuotesService {
 
   static list = () => call<QuoteSummary[]>("list");
   static get = (id: string) => call<QuoteView>("get", { id });
-  static create = (request: QuoteRequest, requestedBy: string, doubts: string[]) => call<{ id: string }>("create", { request, requestedBy, doubts });
+  static create = (request: QuoteRequest, requestedBy: string, doubts: string[], requestId?: string) =>
+    call<{ id: string }>("create", { request, requestedBy, doubts, requestId });
+
+  static inbox = () => call<PublicRequest[]>("inbox");
+  static getRequest = (id: string) => call<PublicRequest>("request", { id });
+  static discardRequest = (id: string) => call("discardRequest", { id });
+  static requestFile = (id: string, index: number) => call<{ name: string; base64: string }>("requestFile", { id, index });
+  static readRequestFile = (id: string, index: number) => call<ReadRequest>("readRequestFile", { id, index });
+
   static addLine = (id: string, line: RequestLine) => call("addLine", { id, ...line });
   static removeLine = (id: string, lineId: string) => call("removeLine", { id, lineId });
   static setQuantity = (id: string, lineId: string, quantity: number, unit: string) => call("setQuantity", { id, lineId, quantity, unit });

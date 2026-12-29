@@ -2,13 +2,14 @@ import type {
   CatalogItem, FollowupDue, Match, Quote, QuoteConfig, QuoteLine, QuoteStatus, QuoteSummary, QuoteUser, QuoteView, RequestLine,
 } from '../../interfaces/Quote';
 import { differences, matchLine } from './normalizer';
+import { QuoteError } from './error';
 import { ISSUE_TEXT, issues, totals, type Issue } from './pricing';
 
 /**
  * Reglas de una cotización, sin base de datos ni pantalla. Cada función recibe la
  * cotización y devuelve una nueva, o lanza QuoteError con un mensaje para la persona.
  */
-export class QuoteError extends Error {}
+export { QuoteError };
 
 export const DAY = 86_400_000;
 export const STATUS_TEXT: Record<QuoteStatus, string> = {

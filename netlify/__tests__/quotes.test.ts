@@ -24,7 +24,7 @@ function setup() {
     gerente: user('gerente', 'Gerente', ['ADMIN']), comercial: user('comercial', 'Comercial', ['QUOTES']), aux: user('aux', 'Aux 1', ['QUOTES']),
     otro: user('otro', 'Otro', ['TYG']), viejo: user('viejo', 'Viejo', ['QUOTES'], { isActive: false }),
   } });
-  const deps: Deps = { db, verify: async (t) => (t === 'malo' ? null : t), extract: null, now: () => clock };
+  const deps: Deps = { db, files: { put: async () => {}, get: async () => null }, verify: async (t) => (t === 'malo' ? null : t), extract: null, now: () => clock };
   const send = async (who: string, action: string, data: object = {}) => {
     const r = await handle(new Request('http://x/api/quotes', { method: 'POST', headers: { authorization: `Bearer ${who}` }, body: JSON.stringify({ action, ...data }) }), deps);
     return { status: r.status, data: await r.json() };

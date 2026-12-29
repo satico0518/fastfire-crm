@@ -1,11 +1,13 @@
 import { handle } from '../lib/app';
 import { extractRequest } from '../lib/extractor';
+import { blobFiles } from '../lib/files';
 import { firebaseDb, verifyToken } from '../lib/firebase';
 
 export default async (req: Request): Promise<Response> => {
   try {
     return await handle(req, {
       db: firebaseDb(),
+      files: blobFiles(),
       verify: verifyToken,
       extract: process.env.ANTHROPIC_API_KEY ? (input, reserve) => extractRequest(input, reserve) : null,
     });

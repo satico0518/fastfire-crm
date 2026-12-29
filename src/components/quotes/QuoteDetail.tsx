@@ -7,6 +7,7 @@ import { buildEmail, quoteFileName } from "../../utils/quotes/email";
 import { buildPdf, download, EXCEL_TYPE } from "../../utils/quotes/files";
 import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
 import { canApprove, NEXT, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
+import { RequestInfo } from "./RequestInfo";
 import { QuoteLineCard } from "./QuoteLineCard";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
@@ -24,6 +25,16 @@ export const QuoteDetail = ({ id, state, onBack, onOpen }: Props) => {
       <Button startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ alignSelf: "flex-start" }}>Cotizaciones</Button>
       {q && <Detail key={q.id} q={q} state={state} reload={reload} onOpen={onOpen} />}
     </Stack>
+  );
+};
+
+const Source = ({ id }: { id: string }) => {
+  const { data } = useQuoteData(useCallback(() => QuotesService.getRequest(id), [id]));
+  return data && (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1">Solicitud {data.number}</Typography>
+      <RequestInfo request={data} />
+    </Paper>
   );
 };
 
@@ -100,6 +111,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
         {q.status === "aprobada" && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Envía el correo desde tu programa y luego márcala como enviada. Así se cierra la tarea.</Typography>}
       </Paper>
 
+      {q.source && <Source id={q.source.id} />}
       {editable && q.doubts.length > 0 && (
         <Alert severity="warning">Dudas de la lectura:<ul style={{ margin: 0, paddingLeft: 20 }}>{q.doubts.map((d) => <li key={d}>{d}</li>)}</ul></Alert>
       )}

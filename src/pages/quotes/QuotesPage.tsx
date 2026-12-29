@@ -4,7 +4,8 @@ import { MissingPrices } from "../../components/quotes/MissingPrices";
 import { QuoteCatalog } from "../../components/quotes/QuoteCatalog";
 import { QuoteDetail } from "../../components/quotes/QuoteDetail";
 import { QuoteFollowups } from "../../components/quotes/QuoteFollowups";
-import { QuoteForm } from "../../components/quotes/QuoteForm";
+import { QuoteForm, RequestQuoteForm } from "../../components/quotes/QuoteForm";
+import { QuoteRequests } from "../../components/quotes/QuoteRequests";
 import { QuoteSettings } from "../../components/quotes/QuoteSettings";
 import { QuotesList } from "../../components/quotes/QuotesList";
 import { useQuoteData } from "../../components/quotes/useQuoteAction";
@@ -19,7 +20,7 @@ const theme = createTheme({
 });
 
 const TABS = [
-  ["lista", "Cotizaciones"], ["nueva", "Nueva"], ["precios", "Precios por pedir"],
+  ["lista", "Cotizaciones"], ["solicitudes", "Solicitudes"], ["nueva", "Nueva"], ["precios", "Precios por pedir"],
   ["seguimiento", "Seguimiento"], ["catalogo", "Catálogo"], ["parametros", "Parámetros"],
 ] as const;
 
@@ -33,6 +34,7 @@ const Quotes = () => {
   const [params, setParams] = useSearchParams();
   const { data: state, reload } = useQuoteData(QuotesService.getState);
   const id = params.get("id");
+  const request = params.get("solicitud");
   const tab = TABS.find(([key]) => key === params.get("tab"))?.[0] ?? "lista";
   const open = (quoteId: string) => setParams({ id: quoteId });
 
@@ -44,6 +46,8 @@ const Quotes = () => {
       </Tabs>
       {state && (
         id ? <QuoteDetail key={id} id={id} state={state} onBack={() => setParams({})} onOpen={open} />
+          : tab === "solicitudes" ? <QuoteRequests state={state} onQuote={(solicitud) => setParams({ tab: "nueva", solicitud })} />
+          : tab === "nueva" && request ? <RequestQuoteForm key={request} id={request} state={state} onCreated={open} />
           : tab === "nueva" ? <QuoteForm state={state} onCreated={open} />
           : tab === "precios" ? <MissingPrices onOpen={open} />
           : tab === "seguimiento" ? <QuoteFollowups onOpen={open} />

@@ -64,6 +64,8 @@ export interface QuoteConfig {
   taskOwnerKey: string;
   /** Tope de lecturas con IA por mes. 0 la apaga. */
   aiMonthlyLimit: number;
+  /** Si el formulario público recibe solicitudes. */
+  publicRequests: boolean;
 }
 
 export type QuoteStatus = 'borrador' | 'por_aprobar' | 'aprobada' | 'enviada' | 'negociacion' | 'ganada' | 'perdida';
@@ -103,6 +105,8 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
   reviewNote: string | null;
   lostReason: string | null;
   taskKey: string | null;
+  /** Solicitud del formulario público de la que salió. */
+  source: { id: string; number: string } | null;
   doubts: string[];
   lines: QuoteLine[];
   /** Parámetros congelados al pedir la aprobación. */
@@ -140,6 +144,31 @@ export interface ReadRequest {
   phone: string | null;
   lines: RequestLine[];
   doubts: string[];
+}
+
+export interface IntakeFileInfo { name: string; type: string; size: number }
+
+/** Solicitud recibida por el formulario público. */
+export interface PublicRequest {
+  id: string;
+  number: string;
+  status: 'nueva' | 'cotizada' | 'descartada';
+  createdAt: number;
+  customer: string;
+  taxId: string;
+  contact: string;
+  email: string;
+  phone: string;
+  city: string;
+  type: QuoteType;
+  neededBy: string;
+  notes: string;
+  lines: RequestLine[];
+  files: IntakeFileInfo[];
+  taskKey: string | null;
+  closedBy: string | null;
+  /** Fecha en que el cliente autorizó el uso de sus datos. */
+  consentAt: number;
 }
 
 export interface MissingPrice extends RequestLine {

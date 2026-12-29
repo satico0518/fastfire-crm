@@ -13,6 +13,7 @@ export const CONFIG: QuoteConfig = {
   taskWorkgroupKey: '',
   taskOwnerKey: '',
   aiMonthlyLimit: 100,
+  publicRequests: true,
 };
 
 export const ISSUE_TEXT = {

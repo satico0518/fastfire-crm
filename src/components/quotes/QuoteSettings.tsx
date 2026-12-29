@@ -20,6 +20,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
     last: String(c.lastConsecutive.year === thisYear ? c.lastConsecutive.number : 0), taskWorkgroupKey: c.taskWorkgroupKey, taskOwnerKey: c.taskOwnerKey, aiMonthlyLimit: String(c.aiMonthlyLimit),
   });
   const [confirmed, setConfirmed] = useState(c.confirmed);
+  const [publicRequests, setPublicRequests] = useState(c.publicRequests);
   const field = (name: keyof typeof f, label: string) => ({
     label, size: "small" as const, value: f[name], disabled: !state.user.isAdmin, onChange: (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value }),
   });
@@ -32,7 +33,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
         await QuotesService.saveConfig({
           iva: parsePercent(f.iva), aiu: { administracion: parsePercent(f.administracion), imprevistos: parsePercent(f.imprevistos), utilidad: parsePercent(f.utilidad) },
           maxPriceAgeDays: Number(f.maxPriceAgeDays), validityDays: Number(f.validityDays), paymentTerms: f.paymentTerms, directorEmail: f.directorEmail,
-          lastConsecutive: { year: thisYear, number: Number(f.last) }, taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
+          lastConsecutive: { year: thisYear, number: Number(f.last) }, taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
         });
         await onChanged();
         notify("Parámetros guardados");
@@ -62,6 +63,8 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
         </Box>
         <TextField {...field("paymentTerms", "Forma de pago general")} fullWidth sx={{ mt: 2 }} />
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra, el IVA se calcula sobre la utilidad. En diseño y suministro, sobre el subtotal.</Typography>
+        <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={publicRequests} onChange={(e) => setPublicRequests(e.target.checked)} />}
+          label="Recibir solicitudes por el formulario público." sx={{ display: "flex" }} />
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
           label="La empresa confirmó estos valores. Sin esto no se puede aprobar ninguna cotización." />
       </Paper>

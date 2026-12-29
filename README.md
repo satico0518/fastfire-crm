@@ -136,6 +136,19 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 
 **Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
 
+**Formulario público de solicitudes.** Está en `/solicitar-cotizacion/` y es una página aparte (`src/publico/`): no carga Firebase, la sesión ni las rutas del CRM, y `aislamiento.test.ts` lo comprueba. Solo envía datos a `POST /api/quote-request`, que devuelve un número de radicado. Las solicitudes llegan a la pestaña Solicitudes y crean una tarea.
+
+- Admite 3 archivos (Excel, CSV, PDF o imagen) y 4 MB en total. Se revisa que el contenido corresponda a la extensión y se guardan en Netlify Blobs, separados por proyecto de Firebase.
+- Topes por día: 20 solicitudes por conexión y 150 en total. No usa la IA: un PDF o una foto solo se lee con IA cuando alguien del equipo lo pide.
+- Se abre o se cierra en Parámetros.
+
+> **Obligatorio antes de publicar en producción o compartir el enlace con clientes:** hacer la revisión de seguridad pendiente. Incluye las reglas de Firebase, los formatos públicos que ya existían y la creación de usuarios nuevos.
+>
+> - [ ] Reglas de Firebase revisadas
+> - [ ] Formatos públicos existentes revisados
+> - [ ] Creación de usuarios revisada
+> - [ ] Texto de autorización de datos aprobado por la empresa
+
 **Ambiente de pruebas.** Necesita su propio proyecto de Firebase, porque el CRM escribe directo en la base que indiquen las variables `VITE_FIREBASE_*`:
 
 1. Crea el proyecto con Authentication (correo y contraseña, y anónimo) y Realtime Database, y pega las reglas de `pruebas/reglas-firebase.json`.

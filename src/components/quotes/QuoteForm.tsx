@@ -1,29 +1,47 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Box, Button, IconButton, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-import { QuoteRoute, QuotesState, QuoteType, ReadRequest } from "../../interfaces/Quote";
+import { PublicRequest, QuoteRoute, QuotesState, QuoteType, ReadRequest, RequestLine } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { amountText, parseAmount } from "../../utils/quotes/format";
 import { TYPE_TEXT } from "../../utils/quotes/quote";
-import { useQuoteAction } from "./useQuoteAction";
+import { RequestInfo } from "./RequestInfo";
+import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
 interface Row { key: number; description: string; quantity: string; unit: string }
 interface Fields { customer: string; contact: string; email: string; phone: string; businessLine: string; type: string; route: string; requestedBy: string }
 
 const EMPTY: Fields = { customer: "", contact: "", email: "", phone: "", businessLine: "PCI", type: "", route: "", requestedBy: "" };
 
-export const QuoteForm = ({ state, onCreated }: { state: QuotesState; onCreated: (id: string) => void }) => {
+const toRows = (lines: RequestLine[], first = 0): Row[] => lines.map((l, i) => ({ key: first + i, description: l.description, quantity: amountText(l.quantity), unit: l.unit }));
+
+interface Props { state: QuotesState; onCreated: (id: string) => void }
+
+/** Cotiza una solicitud del formulario público, con los datos del cliente ya puestos. */
+export const RequestQuoteForm = ({ id, ...props }: Props & { id: string }) => {
+  const { data } = useQuoteData(useCallback(() => QuotesService.getRequest(id), [id]));
+  return data && <QuoteForm {...props} from={data} />;
+};
+
+export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicRequest }) => {
   const { run, notify } = useQuoteAction();
   const [text, setText] = useState("");
-  const [fields, setFields] = useState<Fields>(EMPTY);
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [fields, setFields] = useState<Fields>(from ? { ...EMPTY, customer: from.customer, contact: from.contact, email: from.email, phone: from.phone, type: from.type, route: "B" } : EMPTY);
+  const [rows, setRows] = useState<Row[] | null>(from ? toRows(from.lines) : null);
+  const [read, setRead] = useState<number[]>([]);
   const [doubts, setDoubts] = useState<string[]>([]);
 
   const show = (r: ReadRequest) => {
-    setFields({ ...fields, customer: r.customer, contact: r.contact ?? "", email: r.email ?? "", phone: r.phone ?? "" });
-    setRows(r.lines.map((l, key) => ({ key, description: l.description, quantity: amountText(l.quantity), unit: l.unit })));
-    setDoubts(r.doubts);
+    if (from) {
+      // Los datos del formulario mandan, y cada archivo suma sus ítems.
+      setRows((all) => [...(all ?? []), ...toRows(r.lines, Math.max(-1, ...(all ?? []).map((x) => x.key)) + 1)]);
+      setDoubts((all) => [...new Set([...all, ...r.doubts])]);
+    } else {
+      setFields({ ...fields, customer: r.customer, contact: r.contact ?? "", email: r.email ?? "", phone: r.phone ?? "" });
+      setRows(toRows(r.lines));
+      setDoubts(r.doubts);
+    }
     notify(`${r.lines.length} ítem(s) leídos`);
   };
   const setRow = (key: number, change: Partial<Row>) => setRows((all) => all && all.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -38,7 +56,7 @@ export const QuoteForm = ({ state, onCreated }: { state: QuotesState; onCreated:
         .filter((r) => r.description.trim())
         .map((r) => ({ description: r.description.trim(), quantity: parseAmount(r.quantity) || 0, unit: r.unit.trim() }));
       const { requestedBy, type, route, ...customer } = fields;
-      const { id } = await QuotesService.create({ ...customer, type: type as QuoteType, route: route as QuoteRoute, lines }, requestedBy, doubts);
+      const { id } = await QuotesService.create({ ...customer, type: type as QuoteType, route: route as QuoteRoute, lines }, requestedBy, doubts, from?.id);
       onCreated(id);
     });
   };
@@ -46,6 +64,23 @@ export const QuoteForm = ({ state, onCreated }: { state: QuotesState; onCreated:
   return (
     <Stack spacing={2}>
       {!state.products && <Alert severity="warning">El catálogo está vacío. Carga el listado de productos antes de cotizar.</Alert>}
+      {from ? (
+        <Paper sx={{ p: 2 }}>
+          <Typography variant="h6" component="h2" gutterBottom>Solicitud {from.number}</Typography>
+          <RequestInfo request={from} />
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+            {from.files.map((f, index) => {
+              const sheet = /\.(xlsx|csv)$/i.test(f.name);
+              return (sheet || state.ai) && (
+                <Button key={index} variant="contained" disabled={read.includes(index)} onClick={() => run(async () => {
+                  show(await QuotesService.readRequestFile(from.id, index));
+                  setRead([...read, index]);
+                })}>{sheet ? "Leer" : "Leer con IA"} {f.name}</Button>
+              );
+            })}
+          </Stack>
+        </Paper>
+      ) : (
       <Paper sx={{ p: 2 }}>
         <Typography variant="h6" component="h2" gutterBottom>Solicitud del cliente</Typography>
         <TextField
@@ -67,6 +102,7 @@ export const QuoteForm = ({ state, onCreated }: { state: QuotesState; onCreated:
           </Button>
         </Stack>
       </Paper>
+      )}
 
       {rows && (
         <Stack component="form" spacing={2} onSubmit={submit}>

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Task } from '../../src/interfaces/Task';
 import type { User } from '../../src/interfaces/User';
-import type { CatalogItem, Quote, QuoteConfig, QuoteLine, QuotePerson, QuoteRequest, QuoteSummary, QuoteUser, RequestLine } from '../../src/interfaces/Quote';
+import type { CatalogItem, IntakeFileInfo, PublicRequest, Quote, QuoteConfig, QuoteLine, QuotePerson, QuoteRequest, QuoteSummary, QuoteUser, RequestLine } from '../../src/interfaces/Quote';
+import { INTAKE, type IntakeData } from '../../src/utils/quotes/intake';
 import { learn } from '../../src/utils/quotes/normalizer';
 import { CONFIG } from '../../src/utils/quotes/pricing';
 import { bogotaDate, confirmItem, newLine, newVersion, QuoteError, quoteNumber, summaryOf } from '../../src/utils/quotes/quote';
@@ -9,7 +10,7 @@ import { temporaryCode } from './catalog';
 import type { Db } from './db';
 
 /** Rutas en Realtime Database. Solo las toca el servidor: el navegador pasa por la función. */
-const P = { config: 'quoteConfig', catalog: 'quoteCatalog', prices: 'quotePrices', quotes: 'quotes', index: 'quoteIndex', counters: 'quoteCounters' };
+const P = { config: 'quoteConfig', catalog: 'quoteCatalog', prices: 'quotePrices', quotes: 'quotes', index: 'quoteIndex', counters: 'quoteCounters', requests: 'quoteRequests', inbox: 'quoteInbox', intake: 'quoteIntake' };
 
 // Un código puede tener caracteres que Firebase no acepta en una ruta (. # $ [ ] /).
 const itemKey = (code: string): string => createHash('sha256').update(code).digest('hex').slice(0, 24);
@@ -26,7 +27,7 @@ function readQuote(v: unknown): Quote {
   const q = v as Quote;
   return {
     ...q, discount: q.discount ?? 0, approvedBy: q.approvedBy ?? null, approvedAt: q.approvedAt ?? null, sentAt: q.sentAt ?? null,
-    reviewNote: q.reviewNote ?? null, lostReason: q.lostReason ?? null, taskKey: q.taskKey ?? null, doubts: list<string>(q.doubts),
+    reviewNote: q.reviewNote ?? null, source: q.source ?? null, lostReason: q.lostReason ?? null, taskKey: q.taskKey ?? null, doubts: list<string>(q.doubts),
     config: q.config ? readConfig(q.config) : null, followups: list(q.followups), history: list(q.history),
     lines: list<QuoteLine>(q.lines).map((l) => ({
       ...l, unit: l.unit ?? '', itemCode: l.itemCode ?? null, item: l.item ? readItem(l.item) : null, priceRequest: l.priceRequest ?? null,
@@ -43,6 +44,17 @@ const readSummary = (v: unknown): QuoteSummary => {
 
 const fullName = (u: User): string => [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email;
 const isQuoter = (u: User): boolean => u.isActive && list<string>(u.permissions).some((p) => p === 'QUOTES' || p === 'ADMIN');
+
+const taskName = (q: Quote): string => `Cotización ${q.number}${q.version > 1 ? ` v${q.version}` : ''} · ${q.customer}`;
+const withChange = (t: Task, user: QuoteUser, at: number, field: 'name' | 'status', oldValue: string, newValue: string): Task['history'] =>
+  [{ action: 'UPDATED' as const, modifierUserId: user.key, modifiedDate: at, changes: [{ field, oldValue, newValue }] }, ...list<Task['history'][number]>(t.history)].slice(0, 20);
+const readRequest = (v: unknown): PublicRequest => {
+  const r = v as PublicRequest;
+  return {
+    ...r, taxId: r.taxId ?? '', neededBy: r.neededBy ?? '', notes: r.notes ?? '', taskKey: r.taskKey ?? null, closedBy: r.closedBy ?? null,
+    lines: list<RequestLine>(r.lines).map((l) => ({ ...l, unit: l.unit ?? '' })), files: list(r.files),
+  };
+};
 
 export class AiLimitError extends QuoteError {
   constructor(limit: number) {
@@ -93,7 +105,7 @@ export class Store {
       iva: c.iva, aiu: { administracion: c.aiu.administracion, imprevistos: c.aiu.imprevistos, utilidad: c.aiu.utilidad },
       maxPriceAgeDays: c.maxPriceAgeDays, validityDays: c.validityDays, paymentTerms: text(c.paymentTerms), confirmed: c.confirmed === true,
       directorEmail: text(c.directorEmail), lastConsecutive: { year: this.year(), number: last },
-      taskWorkgroupKey: text(c.taskWorkgroupKey), taskOwnerKey: text(c.taskOwnerKey), aiMonthlyLimit: c.aiMonthlyLimit,
+      taskWorkgroupKey: text(c.taskWorkgroupKey), taskOwnerKey: text(c.taskOwnerKey), aiMonthlyLimit: c.aiMonthlyLimit, publicRequests: c.publicRequests === true,
     } satisfies QuoteConfig });
   }
 
@@ -112,6 +124,64 @@ export class Store {
       return allowed ? Number(n ?? 0) + 1 : undefined;
     });
     if (!allowed) throw new AiLimitError(aiMonthlyLimit);
+  }
+
+  // ---- Solicitudes del formulario público ----
+
+  /** Topes diarios, en un solo dato que se reinicia cada día. */
+  async countIntake(today: string, ipHash: string): Promise<void> {
+    let allowed = false;
+    await this.db.transaction(P.intake, (current) => {
+      const c = current as { date: string; total: number; ips?: Record<string, number> } | null;
+      const day = c?.date === today ? c : { date: today, total: 0, ips: {} };
+      const mine = day.ips?.[ipHash] ?? 0;
+      allowed = day.total < INTAKE.perDay && mine < INTAKE.perIpPerDay;
+      return allowed ? { date: today, total: day.total + 1, ips: { ...day.ips, [ipHash]: mine + 1 } } : undefined;
+    });
+    if (!allowed) throw new QuoteError('Hoy recibimos demasiadas solicitudes por este medio. Intenta mañana o escríbenos por correo');
+  }
+
+  /** Radicado de una solicitud ya recibida, para no duplicarla en un reintento. */
+  async receivedNumber(id: string): Promise<string | null> {
+    return ((await this.db.get(`${P.requests}/${id}/number`)) as string | null) ?? null;
+  }
+
+  async receive({ id, ...data }: IntakeData, files: IntakeFileInfo[]): Promise<string> {
+    const config = await this.config();
+    const year = this.year();
+    const n = Number(await this.db.transaction(`${P.counters}/requests/${year}`, (x) => Number(x ?? 0) + 1));
+    const number = `SOL-${year}-${String(n).padStart(4, '0')}`;
+    const task = this.newTask(`Solicitud ${number} · ${data.customer}`, 'Llegó por el formulario público. Se atiende en Cotizaciones, pestaña Solicitudes.', config, config.taskOwnerKey);
+    const r: PublicRequest = { ...data, id, number, status: 'nueva', createdAt: this.now(), consentAt: this.now(), files, taskKey: task?.key ?? null, closedBy: null };
+    await this.db.update({ [`${P.requests}/${id}`]: clean(r), [`${P.inbox}/${id}`]: true, ...(task ? { [`tasks/${task.key}`]: clean(task) } : {}) });
+    return number;
+  }
+
+  async request(id: string): Promise<PublicRequest> {
+    const r = /^[0-9a-f-]{36}$/.test(id) ? await this.db.get(`${P.requests}/${id}`) : null;
+    if (!r) throw new QuoteError('No encontré esa solicitud');
+    return readRequest(r);
+  }
+
+  /** Solo las que faltan por atender, para no descargar todo el historial. */
+  async inbox(): Promise<PublicRequest[]> {
+    const ids = Object.keys((await this.db.get(P.inbox) ?? {}) as object);
+    return (await Promise.all(ids.map((id) => this.request(id)))).filter((r) => r.status === 'nueva').sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async closeRequest(id: string, status: 'cotizada' | 'descartada', user: QuoteUser): Promise<PublicRequest> {
+    await this.request(id);
+    let closed = false;
+    const saved = await this.db.transaction(`${P.requests}/${id}`, (current) => {
+      const r = current as PublicRequest | null;
+      closed = r?.status === 'nueva';
+      return closed ? { ...r, status, closedBy: user.name } : r ? undefined : null;
+    });
+    if (!closed) throw new QuoteError('Otra persona ya atendió esa solicitud');
+    await this.db.update({ [`${P.inbox}/${id}`]: null });
+    const r = readRequest(saved);
+    if (status === 'descartada') await this.closeTask(r, user);
+    return r;
   }
 
   // ---- Catálogo ----
@@ -187,13 +257,15 @@ export class Store {
     await this.db.transaction(`${P.index}/${q.id}`, (current) => ((current as QuoteSummary | null)?.rev ?? 0) > q.rev ? undefined : s);
   }
 
-  async create(req: QuoteRequest, requestedBy: string, doubts: string[], user: QuoteUser): Promise<Quote> {
+  async create(req: QuoteRequest, requestedBy: string, doubts: string[], user: QuoteUser, requestId?: string): Promise<Quote> {
     const customer = String(req?.customer ?? '').trim();
     if (!customer) throw new QuoteError('Falta el nombre del cliente');
     if (!req.lines?.length) throw new QuoteError('La solicitud no tiene ítems');
     if (!['obra', 'diseno', 'suministro'].includes(req.type) || !['A', 'B'].includes(req.route)) throw new QuoteError('Falta el tipo de cotización o la ruta');
     const [requester, catalog, config] = await Promise.all([this.person(requestedBy), this.catalog(), this.config()]);
     const lines = req.lines.map((l) => newLine(l, randomUUID(), catalog));
+    // Se reserva al final de las validaciones: dos personas no pueden cotizar la misma solicitud.
+    const source = requestId ? await this.closeRequest(requestId, 'cotizada', user) : null;
     const year = this.year();
     const floor = config.lastConsecutive.year === year ? config.lastConsecutive.number : 0;
     const consecutive = Number(await this.db.transaction(`${P.counters}/${year}/last`, (n) => Math.max(Number(n ?? 0), floor) + 1));
@@ -203,7 +275,8 @@ export class Store {
       id: this.db.newKey(P.quotes), rev: 1, number: quoteNumber(year, consecutive), year, consecutive, version: 1, status: 'borrador',
       customer, contact: text(req.contact), email: text(req.email), phone: text(req.phone), type: req.type, route: req.route,
       businessLine: text(req.businessLine) || 'PCI', discount: 0, paymentTerms: '', requestedBy: requester, createdBy: { key: user.key, name: user.name },
-      createdAt: now, approvedBy: null, approvedAt: null, sentAt: null, reviewNote: null, lostReason: null, taskKey: null,
+      createdAt: now, approvedBy: null, approvedAt: null, sentAt: null, reviewNote: null, lostReason: null, taskKey: source?.taskKey ?? null,
+      source: source && { id: source.id, number: source.number },
       doubts: (Array.isArray(doubts) ? doubts : []).map(String), lines, config: null, followups: [], history: [{ status: 'borrador', by: user.name, at: now }],
     };
     return this.insert(q, config, user);
@@ -217,8 +290,9 @@ export class Store {
   }
 
   private async insert(q: Quote, config: QuoteConfig, user: QuoteUser): Promise<Quote> {
-    const task = this.newTask(q, config, user);
-    const saved: Quote = { ...q, taskKey: task?.key ?? null };
+    const reused = q.taskKey ? await this.renameTask(q.taskKey, taskName(q), user) : false;
+    const task = reused ? null : this.newTask(taskName(q), `Solicitó: ${q.requestedBy.name}. Ruta ${q.route}.`, config, user.key);
+    const saved: Quote = { ...q, taskKey: reused ? q.taskKey : task?.key ?? null };
     await this.db.update({
       [`${P.quotes}/${q.id}`]: clean(saved), [`${P.index}/${q.id}`]: clean(summaryOf(saved, await this.catalog(), config)),
       ...(task ? { [`tasks/${task.key}`]: clean(task) } : {}),
@@ -228,29 +302,33 @@ export class Store {
 
   // ---- Tarea del CRM (PROC-COM-001, 5.2 y 5.7) ----
 
-  private newTask(q: Quote, config: QuoteConfig, user: QuoteUser): Task | null {
+  private newTask(name: string, notes: string, config: QuoteConfig, by: string): Task | null {
     if (!config.taskWorkgroupKey) return null;
     const now = this.now();
-    const name = `Cotización ${q.number}${q.version > 1 ? ` v${q.version}` : ''} · ${q.customer}`;
     return {
       id: randomUUID(), key: this.db.newKey('tasks'), name, status: 'TODO', priority: 'NORMAL', tags: [], createdDate: now, dueDate: '',
-      createdByUserKey: user.key, ownerKeys: config.taskOwnerKey ? [config.taskOwnerKey] : [], workgroupKeys: [config.taskWorkgroupKey],
-      notes: `Solicitó: ${q.requestedBy.name}. Ruta ${q.route}.`,
-      history: [{ action: 'CREATED', modifierUserId: user.key, modifiedDate: now, changes: [{ field: 'status', oldValue: null, newValue: 'TODO' }, { field: 'name', oldValue: null, newValue: name }] }],
+      createdByUserKey: by, ownerKeys: config.taskOwnerKey ? [config.taskOwnerKey] : [], workgroupKeys: [config.taskWorkgroupKey],
+      notes,
+      history: [{ action: 'CREATED', modifierUserId: by, modifiedDate: now, changes: [{ field: 'status', oldValue: null, newValue: 'TODO' }, { field: 'name', oldValue: null, newValue: name }] }],
     };
   }
 
+  /** La tarea de la solicitud sigue como tarea de su cotización. Devuelve false si alguien la borró. */
+  private async renameTask(key: string, name: string, user: QuoteUser): Promise<boolean> {
+    return Boolean(await this.db.transaction(`tasks/${key}`, (current) => {
+      const t = current as Task | null;
+      return t && clean({ ...t, name, history: withChange(t, user, this.now(), 'name', t.name, name) });
+    }));
+  }
+
   /** Cierra la tarea al enviar. Devuelve false si no había tarea, o si alguien la borró. */
-  async closeTask(q: Quote, user: QuoteUser): Promise<boolean> {
+  async closeTask(q: { taskKey: string | null }, user: QuoteUser): Promise<boolean> {
     if (!q.taskKey) return false;
     const saved = await this.db.transaction(`tasks/${q.taskKey}`, (current) => {
       const t = current as Task | null;
       if (!t) return null;
       if (t.status === 'DONE' || t.status === 'DELETED' || t.status === 'ARCHIVED') return undefined;
-      return clean({
-        ...t, status: 'DONE',
-        history: [{ action: 'UPDATED', modifierUserId: user.key, modifiedDate: this.now(), changes: [{ field: 'status', oldValue: t.status, newValue: 'DONE' }] }, ...list<Task['history'][number]>(t.history)].slice(0, 20),
-      });
+      return clean({ ...t, status: 'DONE', history: withChange(t, user, this.now(), 'status', t.status, 'DONE') });
     }) as Task | null;
     return saved?.status === 'DONE';
   }

@@ -9,6 +9,7 @@ import {
 import { importCatalog } from './catalog';
 import type { Db } from './db';
 import { buildQuote } from './excel';
+import type { Files } from './files';
 import type { Input } from './extractor';
 import { readSheet, readText } from './request';
 import { AiLimitError, Store } from './store';
@@ -16,6 +17,7 @@ import { AiLimitError, Store } from './store';
 export interface Deps {
   db: Db;
   verify: (token: string) => Promise<string | null>;
+  files: Files;
   extract: ((input: Input, reserve: () => Promise<void>) => Promise<ReadRequest>) | null;
   now?: () => number;
 }
@@ -60,6 +62,13 @@ async function read(b: Body, extract: Deps['extract'], store: Store): Promise<Re
     : { pdfBase64: base64 }, () => store.reserveAi());
 }
 
+async function requestFile(store: Store, files: Files, id: string, index: number): Promise<{ name: string; type: string; base64: string }> {
+  const info = (await store.request(id)).files[index];
+  const data = info ? await files.get(`${id}/${index}`) : null;
+  if (!info || !data) throw new QuoteError('No encontré ese archivo');
+  return { name: info.name, type: info.type, base64: data.toString('base64') };
+}
+
 async function excelOf(q: Quote, store: Store, now: number): Promise<string> {
   const [catalog, config] = await Promise.all([store.catalog(), store.config()]);
   const wb = buildQuote(q, q.lines.map((l) => matchOf(l, catalog)), {
@@ -87,7 +96,7 @@ export async function controlBook(quotes: QuoteSummary[]): Promise<string> {
   return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
 }
 
-async function run(b: Body, user: QuoteUser, store: Store, { extract, now = Date.now }: Deps): Promise<unknown> {
+async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now = Date.now }: Deps): Promise<unknown> {
   const id = String(b.id ?? '');
   const lineId = String(b.lineId ?? '');
   const view = async (q: Quote) => viewOf(q, await store.catalog(), await store.config(), now());
@@ -116,7 +125,12 @@ async function run(b: Body, user: QuoteUser, store: Store, { extract, now = Date
     }
     case 'setPrice': await store.setPrice(String(b.code), Number(b.price), b.supplier, user); return {};
     case 'read': return read(b, extract, store);
-    case 'create': return { id: (await store.create(b.request, String(b.requestedBy ?? ''), b.doubts, user)).id };
+    case 'create': return { id: (await store.create(b.request, String(b.requestedBy ?? ''), b.doubts, user, b.requestId ? String(b.requestId) : undefined)).id };
+    case 'inbox': return store.inbox();
+    case 'request': return store.request(id);
+    case 'discardRequest': await store.closeRequest(id, 'descartada', user); return {};
+    case 'requestFile': return requestFile(store, files, id, Number(b.index));
+    case 'readRequestFile': return read(await requestFile(store, files, id, Number(b.index)), extract, store);
     case 'list': return store.summaries();
     case 'get': return view(await store.quote(id));
     case 'addLine': {
