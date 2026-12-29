@@ -164,8 +164,12 @@ test('recargar el catálogo no borra precios ni sinónimos', async () => {
   const { ok, load } = setup();
   await load();
   await ok('aux', 'importCatalog', { sheets: await sheets('codigo;descripcion;precio\nEJ-001;"Rociador pendent K5.6 1/2"" 68°C";\n') });
-  const [i] = await ok<{ price: number; synonyms: string[] }[]>('aux', 'searchCatalog', { query: 'EJ-001' });
-  same([i!.price, i!.synonyms.length], [28000, 1]);
+  const [i] = await ok<{ price: number; priceDate: string; synonyms: string[] }[]>('aux', 'searchCatalog', { query: 'EJ-001' });
+  same([i!.price, i!.priceDate, i!.synonyms.length], [28000, '2026-12-01', 1]);
+  assert.equal((await ok<QuotesState>('aux', 'state')).products, CATALOG.length, 'lo que no viene en el archivo no se borra');
+  await ok('aux', 'setPrice', { code: 'EJ-001', price: 31000 });
+  await load();
+  same((await ok<{ price: number }[]>('aux', 'searchCatalog', { query: 'EJ-001' }))[0]!.price, 28000, 'el listado reemplaza el precio suelto');
 });
 
 test('archivos no válidos dan un mensaje claro', async () => {

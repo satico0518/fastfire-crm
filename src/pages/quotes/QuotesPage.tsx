@@ -1,6 +1,7 @@
 import { Box, createTheme, Tab, Tabs, ThemeProvider } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 import { MissingPrices } from "../../components/quotes/MissingPrices";
+import { PriceRules } from "../../components/quotes/PriceRules";
 import { QuoteCatalog } from "../../components/quotes/QuoteCatalog";
 import { QuoteDetail } from "../../components/quotes/QuoteDetail";
 import { QuoteFollowups } from "../../components/quotes/QuoteFollowups";
@@ -44,6 +45,7 @@ const Quotes = () => {
         {/* onClick: permite volver a la lista desde una cotización abierta */}
         {TABS.map(([key, label]) => <Tab key={key} value={key} label={label} sx={{ textTransform: "none" }} onClick={() => setParams({ tab: key })} />)}
       </Tabs>
+      {state && <Box sx={{ mb: 1 }}><PriceRules config={state.config} isAdmin={state.user.isAdmin} onSettings={() => setParams({ tab: "parametros" })} /></Box>}
       {state && (
         id ? <QuoteDetail key={id} id={id} state={state} onBack={() => setParams({})} onOpen={open} />
           : tab === "solicitudes" ? <QuoteRequests state={state} onQuote={(solicitud) => setParams({ tab: "nueva", solicitud })} />

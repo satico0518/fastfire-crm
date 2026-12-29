@@ -85,3 +85,12 @@ test.each([['precios', /No hay precios pendientes/], ['seguimiento', /No hay cot
   open(`/cotizaciones?tab=${tab}`);
   expect(await screen.findByText(text)).toBeInTheDocument();
 });
+
+test('explica las reglas de precios con el plazo configurado', async () => {
+  service.list.mockResolvedValue([]);
+  open('/cotizaciones');
+  fireEvent.click(await screen.findByRole('button', { name: 'Cómo se actualizan los precios' }));
+  expect(screen.getByText(new RegExp(`vence a los ${CONFIG.maxPriceAgeDays} días`))).toBeInTheDocument();
+  expect(screen.getByText(/lo cambia un administrador en Parámetros/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ir a Parámetros' })).not.toBeInTheDocument();
+});
