@@ -6,7 +6,7 @@ import { QuoteConfig } from "../../interfaces/Quote";
 // Describe lo que hacen Store.loadCatalog, changeStatus e issues: si cambian, se actualiza aquí.
 const RULES: [string, string][] = [
   ["Borradores", "Toman siempre el precio actual del catálogo."],
-  ["Cotizaciones en aprobación, aprobadas o enviadas", "Conservan el precio con el que se pidió la aprobación. Si se devuelven para ajustes o se crea una versión nueva, toman el actual."],
+  ["Cotizaciones en aprobación, aprobadas o enviadas", "Conservan el precio con el que se pidió la aprobación. Si se devuelven para ajustes o se crea una versión corregida, toman el actual."],
   ["IVA", "Los precios del listado ya lo incluyen y no se suma otra vez. A los precios escritos a mano se les suma, salvo que marques “Ya incluye IVA”. En obra va sobre la utilidad."],
   ["Producto sin precio en el Excel", "Conserva el precio y la fecha que ya tenía."],
   ["Producto que ya no está en el Excel", "No se borra del catálogo."],

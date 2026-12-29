@@ -97,7 +97,8 @@ export async function controlBook(quotes: QuoteSummary[]): Promise<string> {
   for (const q of [...quotes].sort((a, b) => parseInt(a.number, 10) - parseInt(b.number, 10) || a.version - b.version)) {
     ws.addRow([q.number, q.version, q.customer, q.businessLine, q.phone, q.email, bogotaDate(q.createdAt), q.total, STATUS_TEXT[q.status],
       q.requestedBy.name, q.approvedBy, q.sentAt ? bogotaDate(q.sentAt) : '',
-      [q.route === 'B' ? 'Cotizado sobre cuadro de cantidades del cliente' : 'Cantidades validadas por Diseño', q.lostReason ? `Perdida: ${q.lostReason}` : ''].filter(Boolean).join('. ')]);
+      [q.route === 'B' ? 'Cotizado sobre cuadro de cantidades del cliente' : 'Cantidades validadas por Diseño', q.lostReason ? `Perdida: ${q.lostReason}` : '',
+        q.discarded ? `Borrador eliminado por ${q.discarded.by} el ${bogotaDate(q.discarded.at)}` : ''].filter(Boolean).join('. ')]);
   }
   ws.getColumn(8).numFmt = '[$$-240A] #,##0';
   return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
@@ -137,7 +138,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
     case 'discardRequest': await store.closeRequest(id, 'descartada', user); return {};
     case 'requestFile': return requestFile(store, files, id, Number(b.index));
     case 'readRequestFile': return read(await requestFile(store, files, id, Number(b.index)), extract, store);
-    case 'list': return store.summaries();
+    case 'list': return (await store.summaries()).filter((s) => s.status !== 'descartada');
     case 'get': return view(await store.quote(id));
     case 'addLine': {
       const line = await store.line({ description: b.description, quantity: Number(b.quantity), unit: b.unit, chapter: b.chapter });
@@ -154,7 +155,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
     case 'setStatus': {
       const [config, catalog] = await Promise.all([store.config(), store.catalog()]);
       const q = await store.change(id, (x) => changeStatus(x, b.status, { user, now: now(), note: b.note, config, catalog }));
-      return { taskClosed: q.status === 'enviada' ? await store.closeTask(q, user) : null };
+      return { taskClosed: q.status === 'enviada' ? await store.closeTask(q, user) : null, request: q.status === 'descartada' ? (await store.release(q, user)).request : null };
     }
     case 'newVersion': return { id: (await store.version(id, user)).id };
     case 'followups':

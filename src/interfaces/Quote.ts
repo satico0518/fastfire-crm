@@ -85,7 +85,8 @@ export interface QuoteConfig {
   publicRequests: boolean;
 }
 
-export type QuoteStatus = 'borrador' | 'por_aprobar' | 'aprobada' | 'enviada' | 'negociacion' | 'ganada' | 'perdida';
+/** 'descartada' es un borrador eliminado: sale de las listas y queda en el control de consecutivos. */
+export type QuoteStatus = 'borrador' | 'por_aprobar' | 'aprobada' | 'enviada' | 'negociacion' | 'ganada' | 'perdida' | 'descartada';
 
 export interface QuoteLine extends RequestLine {
   id: string;
@@ -137,7 +138,7 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
 /** Resumen para las listas: evita descargar todas las cotizaciones. */
 export type QuoteSummary = Pick<Quote,
   'id' | 'rev' | 'number' | 'version' | 'status' | 'customer' | 'type' | 'route' | 'businessLine' | 'requestedBy' | 'submittedBy' | 'discount' | 'createdAt' | 'sentAt' | 'approvedBy' | 'lostReason'
-> & { contact: string | null; email: string | null; phone: string | null; total: number; lastFollowup: QuoteFollowup | null };
+> & { contact: string | null; email: string | null; phone: string | null; total: number; lastFollowup: QuoteFollowup | null; discarded: { by: string; at: number } | null };
 
 export interface QuoteTotals { subtotal: number; discount: number; administracion: number; imprevistos: number; utilidad: number; iva: number; total: number }
 

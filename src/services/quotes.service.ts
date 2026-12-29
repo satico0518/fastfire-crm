@@ -73,7 +73,7 @@ export class QuotesService {
   static createProduct = (id: string, lineId: string, product: { description: string; unit: string; code?: string; price?: number; ivaIncluded: boolean; supplier?: string }) =>
     call("createProduct", { ...product, id, lineId });
   static setTerms = (id: string, terms: { discount: number; paymentTerms: string; project: string; city: string; scope: string; requestedBy: string }) => call("setTerms", { id, ...terms });
-  static setStatus = (id: string, status: QuoteStatus, note?: string) => call<{ taskClosed: boolean | null }>("setStatus", { id, status, note });
+  static setStatus = (id: string, status: QuoteStatus, note?: string) => call<{ taskClosed: boolean | null; request: string | null }>("setStatus", { id, status, note });
   static newVersion = (id: string) => call<{ id: string }>("newVersion", { id });
 
   static missingPrices = () => call<MissingPrice[]>("missingPrices");

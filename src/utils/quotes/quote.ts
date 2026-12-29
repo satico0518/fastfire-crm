@@ -14,17 +14,18 @@ export { QuoteError };
 export const DAY = 86_400_000;
 export const STATUS_TEXT: Record<QuoteStatus, string> = {
   borrador: 'Borrador', por_aprobar: 'Por aprobar', aprobada: 'Aprobada', enviada: 'Enviada',
-  negociacion: 'En negociación', ganada: 'Ganada', perdida: 'Perdida',
+  negociacion: 'En negociación', ganada: 'Ganada', perdida: 'Perdida', descartada: 'Eliminada',
 };
 export const TYPE_TEXT = { obra: 'Obra o cantidades (AIU + IVA)', diseno: 'Diseño (solo IVA)', mantenimiento: 'Mantenimiento (solo IVA)', suministro: 'Suministro (solo IVA)' } as const;
 export const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
-  borrador: ['por_aprobar'],
+  borrador: ['por_aprobar', 'descartada'],
   por_aprobar: ['aprobada', 'borrador'],
   aprobada: ['enviada'],
   enviada: ['negociacion', 'ganada', 'perdida'],
   negociacion: ['ganada', 'perdida'],
   ganada: [],
   perdida: [],
+  descartada: [],
 };
 const NEEDS_PRICE: Issue[] = ['sin_match', 'sin_precio', 'precio_vencido'];
 
@@ -67,7 +68,7 @@ export function closingNotes(q: Pick<Quote, 'type' | 'route' | 'paymentTerms'>, 
     ...config.company.bank.split('\n'),
   ].map((l) => l.trim()).filter(Boolean);
 }
-export const isDraft = (q: Pick<Quote, 'status'>): boolean => q.status === 'borrador' || q.status === 'por_aprobar';
+export const isDraft = (q: Pick<Quote, 'status'>): boolean => ['borrador', 'por_aprobar', 'descartada'].includes(q.status);
 
 export function newLine(l: RequestLine, id: string, catalog: CatalogItem[]): QuoteLine {
   const description = String(l.description ?? '').trim();
@@ -87,7 +88,7 @@ export function matchOf(l: QuoteLine, catalog: CatalogItem[]): Match {
 const matches = (q: Quote, catalog: CatalogItem[]): Match[] => q.lines.map((l) => matchOf(l, catalog));
 
 function draft(q: Quote): void {
-  if (q.status !== 'borrador') throw new QuoteError('Esta cotización ya no es un borrador. Si está aprobada, crea una nueva versión para cambiarla');
+  if (q.status !== 'borrador') throw new QuoteError('Esta cotización ya no es un borrador. Si está aprobada, usa "Crear versión corregida" para cambiarla');
 }
 
 const next = (q: Quote, change: Partial<Quote>): Quote => ({ ...q, ...change, rev: q.rev + 1 });
@@ -134,7 +135,7 @@ export const approverText = (q: Approval): string =>
 
 /** Pasos que se le ofrecen a la persona. Un administrador aprueba el borrador directamente. */
 export const nextFor = (q: Pick<Quote, 'status'>, user: QuoteUser): QuoteStatus[] =>
-  q.status === 'borrador' && user.isAdmin ? ['aprobada'] : NEXT[q.status];
+  q.status === 'borrador' && user.isAdmin ? ['aprobada', 'descartada'] : NEXT[q.status];
 
 export function changeStatus(
   q: Quote, status: QuoteStatus, ctx: { user: QuoteUser; now: number; note?: string; config: QuoteConfig; catalog: CatalogItem[] },
@@ -217,6 +218,7 @@ export function summaryOf(q: Quote, catalog: CatalogItem[], config: QuoteConfig)
     businessLine: q.businessLine, requestedBy: q.requestedBy, submittedBy: q.submittedBy, discount: q.discount, createdAt: q.createdAt, sentAt: q.sentAt, approvedBy: q.approvedBy, lostReason: q.lostReason,
     contact: q.contact ?? null, email: q.email ?? null, phone: q.phone ?? null,
     total: totals(q, matches(q, catalog), q.config ?? config).total, lastFollowup: q.followups.at(-1) ?? null,
+    discarded: q.status === 'descartada' ? { by: q.history.at(-1)!.by, at: q.history.at(-1)!.at } : null,
   };
 }
 
