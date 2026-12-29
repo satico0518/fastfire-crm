@@ -137,7 +137,7 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 
 **Listado de precios.** El archivo de la empresa se lee en el navegador (pesa más de lo que recibe una función) y el servidor interpreta las filas en `netlify/lib/catalog.ts`. Se cargan las hojas visibles cuyo título de columna de venta es el incremento; las ocultas y los formatos se informan y no se cargan. Los precios de este listado ya incluyen IVA (`ivaIncluded`) y no se les suma otra vez; los de un archivo sencillo o escritos a mano, sí, salvo que se marque lo contrario. En obra el IVA va sobre la utilidad. Si un producto tiene precio por metro lineal, se cotiza por metro. Los códigos con número de fila se ignoran, porque cambian al ordenar la hoja.
 
-**Formatos.** El Excel sigue la plantilla GN FO 03 y el PDF la carta GN FO 2.1. Los ítems se agrupan por capítulo. El consecutivo es continuo: `1234/31-12-2026` y, desde la segunda versión, `1234-2/31-12-2026`.
+**Formatos.** El Excel sigue la plantilla GN FO 03 y el PDF la carta GN FO 2.1. Los ítems se agrupan por capítulo. El consecutivo es continuo: `1234/31-12-2026` y, en su primer cambio, `1234-1/31-12-2026`.
 
 **Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
 

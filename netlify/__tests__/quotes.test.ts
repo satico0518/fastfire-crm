@@ -122,7 +122,7 @@ test('flujo completo según PROC-COM-001', async () => {
 
   const { id: v2 } = await ok<{ id: string }>('aux', 'newVersion', { id });
   const second = await ok<QuoteView>('aux', 'get', { id: v2 });
-  same([second.number, second.version, second.status, second.lines[0]!.item!.price], ['413-2/28-12-2026', 2, 'borrador', 99000]);
+  same([second.number, second.version, second.status, second.lines[0]!.item!.price], ['413-1/28-12-2026', 2, 'borrador', 99000]);
 
   const { id: other } = await ok<{ id: string }>('aux', 'create', { request: { ...REQUEST, lines: [{ description: 'valvula mariposa 4" RANURADA', quantity: 1, unit: 'und' }] }, requestedBy: 'gerente' });
   const o = await ok<QuoteView>('aux', 'get', { id: other });

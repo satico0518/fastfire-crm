@@ -105,7 +105,7 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
   id: string;
   /** Aumenta con cada cambio. */
   rev: number;
-  /** Consecutivo, versión y fecha: 1234-2/31-12-2026. */
+  /** Consecutivo, versión y fecha: 1234-1/31-12-2026. */
   number: string;
   consecutive: number;
   version: number;

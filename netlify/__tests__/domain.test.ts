@@ -56,7 +56,7 @@ test('agrupa por capítulo con su valor, y numera como la empresa', () => {
   assert.equal(found['VALOR CAPÍTULO RED B'], 2_500_000);
   assert.equal(found['TOTAL PROPUESTA'], 2_610_000 * 1.19);
   const at = Date.parse('2027-01-01T03:00:00Z');
-  assert.deepEqual([quoteNumber(500, 1, at), quoteNumber(500, 3, at)], ['500/31-12-2026', '500-3/31-12-2026']);
+  assert.deepEqual([quoteNumber(500, 1, at), quoteNumber(500, 3, at)], ['500/31-12-2026', '500-2/31-12-2026']);
   assert.equal(diameter('Tee 2,1/2" x 1"'), '2 1/2" x 1"');
   assert.equal(saleFromCost(1000, { iva: 0.19, margin: 0.4 }), 1983);
 });

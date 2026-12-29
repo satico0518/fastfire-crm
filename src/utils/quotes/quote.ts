@@ -29,9 +29,9 @@ export const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
 const NEEDS_PRICE: Issue[] = ['sin_match', 'sin_precio', 'precio_vencido'];
 
 export const bogotaDate = (at: number): string => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-/** Como numera la empresa: 1234/31-12-2026 y, desde la segunda versión, 1234-2/31-12-2026. */
+/** Como numera la empresa: 1234/31-12-2026 y, en su primer cambio, 1234-1/31-12-2026. */
 export const quoteNumber = (n: number, version: number, at: number): string =>
-  `${n}${version > 1 ? `-${version}` : ''}/${bogotaDate(at).split('-').reverse().join('-')}`;
+  `${n}${version > 1 ? `-${version - 1}` : ''}/${bogotaDate(at).split('-').reverse().join('-')}`;
 
 /** Ítems agrupados por capítulo, en el orden en que aparecen. */
 export function byChapter<T extends { chapter?: string }>(lines: T[]): { chapter: string; lines: T[] }[] {
