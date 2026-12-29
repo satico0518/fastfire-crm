@@ -30,7 +30,7 @@ const readConfig = (v: unknown): QuoteConfig => {
 function readQuote(v: unknown): Quote {
   const q = v as Quote;
   return {
-    ...q, discount: q.discount ?? 0, approvedBy: q.approvedBy ?? null, approvedAt: q.approvedAt ?? null, sentAt: q.sentAt ?? null,
+    ...q, discount: q.discount ?? 0, submittedBy: q.submittedBy ?? null, approvedBy: q.approvedBy ?? null, approvedAt: q.approvedAt ?? null, sentAt: q.sentAt ?? null,
     reviewNote: q.reviewNote ?? null, source: q.source ?? null, lostReason: q.lostReason ?? null, taskKey: q.taskKey ?? null, doubts: list<string>(q.doubts),
     config: q.config ? readConfig(q.config) : null, followups: list(q.followups), history: list(q.history),
     lines: list<QuoteLine>(q.lines).map((l) => ({
@@ -41,7 +41,7 @@ function readQuote(v: unknown): Quote {
 const readSummary = (v: unknown): QuoteSummary => {
   const s = v as QuoteSummary;
   return {
-    ...s, sentAt: s.sentAt ?? null, approvedBy: s.approvedBy ?? null, lostReason: s.lostReason ?? null, lastFollowup: s.lastFollowup ?? null,
+    ...s, discount: s.discount ?? 0, submittedBy: s.submittedBy ?? null, sentAt: s.sentAt ?? null, approvedBy: s.approvedBy ?? null, lostReason: s.lostReason ?? null, lastFollowup: s.lastFollowup ?? null,
     contact: s.contact ?? null, email: s.email ?? null, phone: s.phone ?? null, total: s.total ?? 0,
   };
 };
@@ -281,7 +281,7 @@ export class Store {
       id: this.db.newKey(P.quotes), rev: 1, number: quoteNumber(consecutive, 1, now), consecutive, version: 1, status: 'borrador',
       customer, contact: text(req.contact), email: text(req.email), phone: text(req.phone), city: text(req.city), project: text(req.project), scope: text(req.scope), type: req.type, route: req.route,
       businessLine: text(req.businessLine) || 'PCI', discount: 0, paymentTerms: '', requestedBy: requester, createdBy: { key: user.key, name: user.name },
-      createdAt: now, approvedBy: null, approvedAt: null, sentAt: null, reviewNote: null, lostReason: null, taskKey: source?.taskKey ?? null,
+      createdAt: now, submittedBy: null, approvedBy: null, approvedAt: null, sentAt: null, reviewNote: null, lostReason: null, taskKey: source?.taskKey ?? null,
       source: source && { id: source.id, number: source.number },
       doubts: (Array.isArray(doubts) ? doubts : []).map(String), lines, config: null, followups: [], history: [{ status: 'borrador', by: user.name, at: now }],
     };

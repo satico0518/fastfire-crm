@@ -7,7 +7,7 @@ import { buildEmail, quoteFileName } from "../../utils/quotes/email";
 import { buildPdf, download, EXCEL_TYPE, imageData } from "../../utils/quotes/files";
 import logo from "../../assets/img/Logo.jpg";
 import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
-import { canApprove, NEXT, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
+import { approverText, canApprove, nextFor, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
 import { QuoteLineCard } from "./QuoteLineCard";
 import { selectZero, trimZeros } from "./numberField";
@@ -57,7 +57,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
     setAsking(null);
     setNote("");
     await reload();
-    if (status === "por_aprobar") notify(`Lista para que la apruebe ${q.requestedBy.name} o un administrador`);
+    if (status === "por_aprobar") notify(`Lista. La debe aprobar ${approverText({ ...q, submittedBy: state.user })}`);
     else if (status === "enviada") notify(taskClosed ? "Enviada. La tarea del CRM quedó cerrada" : "Enviada. No encontré su tarea para cerrarla", taskClosed ? "success" : "warning");
     else notify(`Estado: ${STATUS_TEXT[status]}`);
   });
@@ -67,7 +67,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
 
   const copyNotice = () => run(async () => {
     const link = `${window.location.origin}/cotizaciones?id=${q.id}`;
-    await navigator.clipboard.writeText(`Cotización ${q.number} para ${q.customer}: ${money(q.totals.total)}, ${q.lines.length} ítems. ${q.requestedBy.name}, por favor revisar y aprobar: ${link}`);
+    await navigator.clipboard.writeText(`Cotización ${q.number} para ${q.customer}: ${money(q.totals.total)}, ${q.lines.length} ítems. ${canApprove(q, { ...q.requestedBy, isAdmin: false }) ? `${q.requestedBy.name}, por favor` : "Por favor"} revisar y aprobar: ${link}`);
     notify("Aviso copiado para WhatsApp");
   });
 
@@ -87,10 +87,10 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
         {editable && open > 0 && <Typography color="warning.main" sx={{ mt: 1 }}>{open} de {q.lines.length} ítems por resolver</Typography>}
         {editable && !q.config.confirmed && <Typography color="warning.main">Falta que un administrador confirme el AIU y el IVA en Parámetros.</Typography>}
         {q.status === "por_aprobar" && !mayApprove && (
-          <Typography color="text.secondary" sx={{ mt: 1 }}>La aprueba {q.discount ? "un administrador, porque tiene descuento" : `${q.requestedBy.name} o un administrador`}.</Typography>
+          <Typography color="text.secondary" sx={{ mt: 1 }}>La debe aprobar {approverText(q)}.</Typography>
         )}
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
-          {NEXT[q.status].map((s) => (
+          {nextFor(q, state.user).map((s) => (
             <Button key={s} variant={["por_aprobar", "aprobada", "enviada"].includes(s) ? "contained" : "outlined"} disabled={blocked}
               onClick={() => (ASK[s] ? setAsking(s) : change(s))}>{ACTION[s]}</Button>
           ))}

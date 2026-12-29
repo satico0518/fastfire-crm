@@ -90,7 +90,7 @@ test('flujo completo según PROC-COM-001', async () => {
   await status('aux', 'por_aprobar');
   await fails('aux', 'removeLine', { id, lineId: q.lines[0]!.id }, /no es un borrador/);
   await fails('gerente', 'setStatus', { id, status: 'enviada' }, /no puede pasar/);
-  await fails('aux', 'setStatus', { id, status: 'aprobada' }, /Comercial/);
+  await fails('aux', 'setStatus', { id, status: 'aprobada' }, /descuento/);
   await fails('comercial', 'setStatus', { id, status: 'aprobada' }, /descuento/);
   await status('comercial', 'borrador', 'quitar descuento');
   assert.equal((await get()).reviewNote, 'Comercial: quitar descuento');
@@ -142,6 +142,35 @@ test('flujo completo según PROC-COM-001', async () => {
   await book.xlsx.load(Buffer.from((await ok<{ base64: string }>('aux', 'control', { year: 2026 })).base64, 'base64') as never);
   assert.equal(book.worksheets[0]!.rowCount, 4);
   assert.match(String(book.worksheets[0]!.getRow(2).getCell(13).value), /cuadro de cantidades del cliente\. Perdida: Precio/);
+});
+
+test('quien pide la aprobación no aprueba lo suyo; un administrador aprueba el borrador directamente', async () => {
+  const { ok, fails, config, load } = setup();
+  await load();
+  const request = { ...REQUEST, lines: [LINES[0]] };
+  const create = async (who: string) => (await ok<{ id: string }>(who, 'create', { request, requestedBy: 'comercial' })).id;
+  const id = await create('comercial');
+  await fails('gerente', 'setStatus', { id, status: 'aprobada' }, /AIU/); // la aprobación directa valida lo mismo
+  await config();
+  await fails('comercial', 'setStatus', { id, status: 'aprobada' }, /no puede pasar/);
+  await ok('comercial', 'setStatus', { id, status: 'por_aprobar' });
+  await fails('comercial', 'setStatus', { id, status: 'aprobada' }, /administrador, porque Comercial la solicitó/);
+  await fails('aux', 'setStatus', { id, status: 'aprobada' }, /administrador/);
+  await ok('gerente', 'setStatus', { id, status: 'aprobada' });
+
+  // Devuelta para ajustes, cuenta quién la pide la segunda vez.
+  const other = await create('comercial');
+  await ok('comercial', 'setStatus', { id: other, status: 'por_aprobar' });
+  await ok('gerente', 'setStatus', { id: other, status: 'borrador', note: 'ajustar' });
+  await ok('aux', 'setStatus', { id: other, status: 'por_aprobar' });
+  await ok('comercial', 'setStatus', { id: other, status: 'aprobada' });
+
+  const direct = await create('aux');
+  await ok('gerente', 'setTerms', { id: direct, discount: 0.1, paymentTerms: '', requestedBy: 'comercial' });
+  await ok('gerente', 'setStatus', { id: direct, status: 'aprobada' });
+  await ok('aux', 'setPrice', { code: 'EJ-001', price: 99000 });
+  const q = await ok<QuoteView>('aux', 'get', { id: direct });
+  same([q.status, q.approvedBy, q.lines[0]!.item!.price], ['aprobada', 'Gerente', 28000]);
 });
 
 test('sin grupo configurado no crea tarea, y borrar la tarea no impide enviar', async () => {

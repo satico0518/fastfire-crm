@@ -123,6 +123,8 @@ Todos los métodos devuelven `ServiceResponse { result: "OK"|"ERROR", message?, 
 
 Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también entran). El navegador no lee ni escribe estos datos en Firebase: todo pasa por la función `POST /api/quotes` (`netlify/functions/quotes.ts`), que valida la sesión, los permisos, los consecutivos y la aprobación.
 
+**Aprobación.** Aprueba quien solicitó la cotización, si no fue también quien pidió la aprobación. En ese caso, o si tiene descuento, solo la aprueba un administrador. Un administrador aprueba el borrador directamente.
+
 - `src/utils/quotes/`: reglas puras (coincidencias, precios, estados, correo, PDF).
 - `netlify/lib/`: acceso a datos, lectura de solicitudes, Excel e IA.
 - Nodos en la base: `quoteConfig`, `quoteCatalog`, `quotePrices`, `quotes`, `quoteIndex`, `quoteCounters`. Las tareas van en `tasks`.

@@ -120,33 +120,46 @@ export function setTerms(q: Quote, t: { discount: number; paymentTerms: string; 
   return next(q, { discount: t.discount, paymentTerms: String(t.paymentTerms ?? '').trim(), project: String(t.project ?? '').trim(), city: String(t.city ?? '').trim(), scope: String(t.scope ?? '').trim(), requestedBy: t.requestedBy });
 }
 
-export const canApprove = (q: Pick<Quote, 'requestedBy' | 'discount'>, user: QuoteUser): boolean =>
-  user.isAdmin || (user.key === q.requestedBy.key && !q.discount);
+type Approval = Pick<Quote, 'requestedBy' | 'submittedBy' | 'discount'>;
+
+/** Quien pide la aprobación no aprueba lo suyo. Un administrador sí: no tiene a quién pedírsela. */
+export const canApprove = (q: Approval, user: QuoteUser): boolean =>
+  user.isAdmin || (user.key === q.requestedBy.key && user.key !== q.submittedBy?.key && !q.discount);
+
+/** Quién puede aprobarla, para decirlo en pantalla y en los errores. */
+export const approverText = (q: Approval): string =>
+  q.discount ? 'un administrador, porque tiene descuento'
+    : q.submittedBy?.key === q.requestedBy.key ? `un administrador, porque ${q.requestedBy.name} la solicitó y también pidió la aprobación`
+      : `${q.requestedBy.name}, que la solicitó, o un administrador`;
+
+/** Pasos que se le ofrecen a la persona. Un administrador aprueba el borrador directamente. */
+export const nextFor = (q: Pick<Quote, 'status'>, user: QuoteUser): QuoteStatus[] =>
+  q.status === 'borrador' && user.isAdmin ? ['aprobada'] : NEXT[q.status];
 
 export function changeStatus(
   q: Quote, status: QuoteStatus, ctx: { user: QuoteUser; now: number; note?: string; config: QuoteConfig; catalog: CatalogItem[] },
 ): Quote {
   const { user, now, config, catalog } = ctx;
   const note = String(ctx.note ?? '').trim();
-  if (!NEXT[q.status].includes(status)) throw new QuoteError(`Una cotización en estado "${STATUS_TEXT[q.status]}" no puede pasar a "${STATUS_TEXT[status] ?? status}"`);
+  if (!NEXT[q.status].includes(status) && !nextFor(q, user).includes(status)) throw new QuoteError(`Una cotización en estado "${STATUS_TEXT[q.status]}" no puede pasar a "${STATUS_TEXT[status] ?? status}"`);
   const history = [...q.history, { status, by: user.name, at: now, ...(note ? { note } : {}) }];
+  /** Se congela aquí para que se apruebe exactamente lo que se revisó. */
+  const freeze = (): Partial<Quote> => {
+    if (!config.confirmed) throw new QuoteError('Primero Gerencia debe confirmar el AIU y el IVA en Parámetros');
+    const all = matches(q, catalog);
+    const open = all.filter((m) => issues(m, new Date(now), config).length).length;
+    if (open) throw new QuoteError(`Faltan ${open} ítem(s) por resolver`);
+    return { config, reviewNote: null, submittedBy: { key: user.key, name: user.name }, lines: q.lines.map((l, i) => ({ ...l, item: all[i]!.item })) };
+  };
   switch (status) {
-    case 'por_aprobar': {
-      if (!config.confirmed) throw new QuoteError('Primero Gerencia debe confirmar el AIU y el IVA en Parámetros');
-      const all = matches(q, catalog);
-      const open = all.filter((m) => issues(m, new Date(now), config).length).length;
-      if (open) throw new QuoteError(`Faltan ${open} ítem(s) por resolver`);
-      // Se congela aquí para que se apruebe exactamente lo que se revisó.
-      return next(q, { status, history, config, reviewNote: null, lines: q.lines.map((l, i) => ({ ...l, item: all[i]!.item })) });
-    }
+    case 'por_aprobar':
+      return next(q, { ...freeze(), status, history });
     case 'borrador':
       if (!note) throw new QuoteError('Escribe qué se debe ajustar');
-      return next(q, { status, history, config: null, reviewNote: `${user.name}: ${note}`, lines: q.lines.map((l) => ({ ...l, item: null })) });
+      return next(q, { status, history, config: null, submittedBy: null, reviewNote: `${user.name}: ${note}`, lines: q.lines.map((l) => ({ ...l, item: null })) });
     case 'aprobada':
-      if (!canApprove(q, user)) {
-        throw new QuoteError(user.key === q.requestedBy.key ? 'Tiene descuento: la debe aprobar Gerencia' : `La debe aprobar ${q.requestedBy.name}, que la solicitó, o Gerencia`);
-      }
-      return next(q, { status, history, approvedBy: user.name, approvedAt: now });
+      if (!canApprove(q, user)) throw new QuoteError(`La debe aprobar ${approverText(q)}`);
+      return next(q, { ...(q.status === 'borrador' ? freeze() : {}), status, history, approvedBy: user.name, approvedAt: now });
     case 'enviada':
       return next(q, { status, history, sentAt: now });
     case 'perdida':
@@ -162,7 +175,7 @@ export function newVersion(q: Quote, id: string, version: number, user: QuoteUse
   if (isDraft(q)) throw new QuoteError('Esta versión aún no se ha aprobado: puedes cambiarla directamente');
   return {
     ...q, id, version, number: quoteNumber(q.consecutive, version, now), rev: 1, status: 'borrador', createdBy: { key: user.key, name: user.name }, createdAt: now,
-    approvedAt: null, approvedBy: null, sentAt: null, reviewNote: null, lostReason: null, config: null, taskKey: null, followups: [],
+    submittedBy: null, approvedAt: null, approvedBy: null, sentAt: null, reviewNote: null, lostReason: null, config: null, taskKey: null, followups: [],
     history: [{ status: 'borrador', by: user.name, at: now }], lines: q.lines.map((l) => ({ ...l, item: null, priceRequest: null })),
   };
 }
@@ -201,7 +214,7 @@ export const markPriceRequest = (q: Quote, lineIds: string[], supplier: string, 
 export function summaryOf(q: Quote, catalog: CatalogItem[], config: QuoteConfig): QuoteSummary {
   return {
     id: q.id, rev: q.rev, number: q.number, version: q.version, status: q.status, customer: q.customer, type: q.type, route: q.route,
-    businessLine: q.businessLine, requestedBy: q.requestedBy, createdAt: q.createdAt, sentAt: q.sentAt, approvedBy: q.approvedBy, lostReason: q.lostReason,
+    businessLine: q.businessLine, requestedBy: q.requestedBy, submittedBy: q.submittedBy, discount: q.discount, createdAt: q.createdAt, sentAt: q.sentAt, approvedBy: q.approvedBy, lostReason: q.lostReason,
     contact: q.contact ?? null, email: q.email ?? null, phone: q.phone ?? null,
     total: totals(q, matches(q, catalog), q.config ?? config).total, lastFollowup: q.followups.at(-1) ?? null,
   };
