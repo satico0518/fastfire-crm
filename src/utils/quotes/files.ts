@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import autoTable, { type RowInput } from "jspdf-autotable";
 import { QuoteView } from "../../interfaces/Quote";
-import { bogotaDate } from "./quote";
+import { byChapter, closingNotes, isDraft } from "./quote";
 import { money, percentText } from "./format";
 
 export const EXCEL_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -16,64 +16,136 @@ export const download = (name: string, type: string, content: string | { base64:
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
 
-/** Plantilla provisional: ajustar a las dos plantillas reales de Fast Fire. */
-export const buildPdf = (q: QuoteView): string => {
-  const doc = new jsPDF({ orientation: "landscape", format: "letter" });
-  const approved = q.status !== "borrador" && q.status !== "por_aprobar";
-  let y = 14;
-  const line = (text: string, size = 10) => {
-    doc.setFontSize(size);
-    doc.text(text, 14, y);
-    y += size * 0.55;
+/** Imagen del CRM como data URL. Si no carga, la cotización sale sin logo. */
+export const imageData = async (url: string): Promise<string | undefined> => {
+  try {
+    const blob = await (await fetch(url)).blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
+};
+
+/** Carta de cotización con el orden de la plantilla GN FO 2.1. `logo` es un JPEG como data URL. */
+export const buildPdf = (q: QuoteView, logo?: string): string => {
+  const doc = new jsPDF({ format: "letter" });
+  const width = doc.internal.pageSize.getWidth();
+  const height = doc.internal.pageSize.getHeight();
+  const left = 20;
+  const right = width - left;
+  const top = 38;
+  const bottom = height - 26;
+  const { company, aiu, iva } = q.config;
+  const lines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+  let y = top;
+
+  const write = (text: string, { bold = false, gap = 2, size = 10 } = {}) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size);
+    for (const part of doc.splitTextToSize(text, right - left) as string[]) {
+      if (y > bottom) {
+        doc.addPage();
+        y = top;
+      }
+      doc.text(part, left, y);
+      y += size * 0.45;
+    }
+    y += gap;
   };
-  if (!approved) {
+  const aside = (text: string) => doc.text(text, right, y, { align: "right" });
+
+  if (isDraft(q)) {
     doc.setTextColor(176, 58, 46);
-    line("BORRADOR: NO ENVIAR");
+    write("BORRADOR: NO ENVIAR", { bold: true });
     doc.setTextColor(0, 0, 0);
   }
-  line(`Cotización ${q.number} v${q.version}`, 15);
-  line(`Cliente: ${q.customer}`);
-  const contact = [q.contact, q.email, q.phone].filter(Boolean).join(" · ");
-  if (contact) line(`Contacto: ${contact}`);
-  line(`Fecha: ${bogotaDate(q.approvedAt ?? Date.now())}`);
+  doc.setFont("helvetica", "bold").setFontSize(13).text("COTIZACIÓN", width / 2, y, { align: "center" });
+  y += 10;
+  doc.setFont("helvetica", "normal").setFontSize(10);
+  aside(new Date(q.approvedAt ?? Date.now()).toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "long", year: "numeric" }));
+  write("Señores:", { bold: true });
+  doc.setFont("helvetica", "bold");
+  aside(`Cotización N. ${q.number}`);
+  write(doc.splitTextToSize(q.customer, 100).join("\n"), { bold: true, gap: 1 });
+  if (q.contact) write(`Atención: ${q.contact}`, { gap: 1 });
+  if (q.city) write(q.city, { gap: 1 });
+  y += 2;
+  if (q.project) write(`REFERENCIA: ${q.project}`, { bold: true });
+  write("Apreciados señores:");
+  for (const text of lines(q.scope || q.config.scope[q.type])) write(text);
 
   const t = q.totals;
-  const { aiu, iva } = q.config;
-  const totals: [string, number][] = [
-    ["Subtotal", t.subtotal],
-    ...(t.discount ? [[`Descuento ${percentText(q.discount)}%`, -t.discount] as [string, number]] : []),
-    ...(q.type === "obra"
-      ? ([
-          [`Administración ${percentText(aiu.administracion)}%`, t.administracion],
-          [`Imprevistos ${percentText(aiu.imprevistos)}%`, t.imprevistos],
-          [`Utilidad ${percentText(aiu.utilidad)}%`, t.utilidad],
-          [`IVA ${percentText(iva)}% sobre utilidad`, t.iva],
-        ] as [string, number][])
-      : [[`IVA ${percentText(iva)}%`, t.iva] as [string, number]]),
-    ["TOTAL", t.total],
+  const obra = q.type === "obra";
+  type Row = RowInput;
+  const fill: [number, number, number] = [217, 217, 217];
+  const strong = (label: string, value: number): Row => [
+    { content: label, colSpan: 5, styles: { fontStyle: "bold", halign: "right", fillColor: fill } }, { content: money(value), styles: { fontStyle: "bold", fillColor: fill } },
+  ];
+  const rate = (label: string, share: number, value: number): Row => [{ content: label, colSpan: 4, styles: { halign: "right" } }, `${percentText(share)} %`, money(value)];
+  const chapters = byChapter(q.lines);
+  const named = chapters.some((c) => c.chapter);
+  const body: Row[] = [
+    ...chapters.flatMap(({ chapter, lines: all }, i): Row[] => [
+      ...(named ? [[{ content: String(i + 1), styles: { fillColor: fill } }, { content: chapter || "OTROS", colSpan: 5, styles: { fontStyle: "bold", halign: "left", fillColor: fill } }] as Row] : []),
+      ...all.map((l, n): Row => [
+        named ? `${i + 1}.${n + 1}` : n + 1, l.item?.description ?? l.description, (l.item?.unit ?? l.unit).toUpperCase(), l.quantity.toLocaleString("es-CO"),
+        l.item ? money(l.item.price) : "", money((l.item?.price ?? 0) * l.quantity),
+      ]),
+      ...(named ? [strong(`VALOR CAPÍTULO ${chapter || "OTROS"}`, all.reduce((s, l) => s + (l.item?.price ?? 0) * l.quantity, 0))] : []),
+    ]),
+    strong(obra ? "TOTAL COSTOS DIRECTOS" : "SUBTOTAL", t.subtotal),
+    ...(t.discount ? [rate("DESCUENTO", q.discount, -t.discount), strong("SUBTOTAL CON DESCUENTO", t.subtotal - t.discount)] : []),
+    ...(obra ? [
+      rate("ADMINISTRACIÓN", aiu.administracion, t.administracion), rate("IMPREVISTOS", aiu.imprevistos, t.imprevistos),
+      rate("UTILIDAD", aiu.utilidad, t.utilidad), rate("IVA SOBRE UTILIDAD", iva, t.iva),
+    ] : [rate("IVA", iva, t.iva)]),
+    strong("TOTAL PROPUESTA", t.total),
   ];
   autoTable(doc, {
-    startY: y + 2,
-    head: [["#", "Código", "Descripción", "Und", "Cant.", "Vr. unitario", "Vr. total"]],
-    body: q.lines.map((l, i) => [
-      i + 1, l.item?.code ?? "", l.item?.description ?? l.description, l.item?.unit ?? l.unit, l.quantity.toLocaleString("es-CO"),
-      l.item ? money(l.item.price) : "", money((l.item?.price ?? 0) * l.quantity),
-    ]),
-    foot: totals.map(([label, value]) => [{ content: label, colSpan: 6, styles: { halign: "right" as const } }, money(value)]),
-    showFoot: "lastPage",
-    styles: { fontSize: 9 },
-    headStyles: { fillColor: [169, 50, 38] },
-    footStyles: { fillColor: [245, 245, 245], textColor: [0, 0, 0], halign: "right" },
-    columnStyles: { 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
+    startY: y + 1,
+    margin: { left, right: left, top, bottom: height - bottom },
+    head: [["ÍTEM", "DESCRIPCIÓN", "UND", "CANT.", "UNITARIO", "TOTAL"]],
+    body,
+    theme: "grid",
+    rowPageBreak: "avoid",
+    styles: { fontSize: 8, cellPadding: 0.9, lineColor: [90, 90, 90], lineWidth: 0.15, textColor: [0, 0, 0] },
+    headStyles: { fillColor: [255, 255, 255], halign: "center" },
+    columnStyles: { 0: { cellWidth: 11, halign: "center" }, 2: { cellWidth: 13, halign: "center" }, 3: { cellWidth: 16, halign: "right" }, 4: { cellWidth: 27, halign: "right" }, 5: { cellWidth: 30, halign: "right" } },
   });
-  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 8;
-  if (y > 195) {
-    doc.addPage();
-    y = 14;
+  y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 7;
+  for (const note of closingNotes(q, q.config)) write(`* ${note}`, { size: 9, gap: 1 });
+  y += 3;
+  write("Quedamos atentos a cualquier inquietud.");
+  if (company.signer) {
+    if (y + 24 > bottom) {
+      doc.addPage();
+      y = top;
+    }
+    y += 14; // espacio para firmar
+    write(company.signer, { bold: true, gap: 0 });
+    if (company.signerRole) write(company.signerRole);
   }
-  line(`Validez: ${q.config.validityDays} días. Forma de pago: ${q.paymentTerms || q.config.paymentTerms}.`, 9);
-  if (q.route === "B") {
-    line("Cotizado sobre el cuadro de cantidades del cliente, sin validación de diseño por parte de Fast Fire.", 9);
+
+  // Membrete en todas las páginas, incluidas las que agrega la tabla.
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    if (logo) doc.addImage(logo, "JPEG", left - 4, 8, 58, 19.8);
+    doc.setTextColor(0, 0, 0).setFont("helvetica", "bold").setFontSize(8);
+    lines(company.header).forEach((l, i) => doc.text(l, right, 11 + i * 4, { align: "right" }));
+    doc.rect(right - 32, 19, 32, 10);
+    doc.setFont("helvetica", "normal").text("Código: GN FO 2.1", right - 30, 23).text("Versión: 01", right - 30, 27);
+    const footer = lines(company.footer);
+    if (footer.length) {
+      doc.setFillColor(30, 26, 24).rect(0, height - 6 - footer.length * 4, width, 6 + footer.length * 4, "F");
+      doc.setTextColor(255, 255, 255);
+      footer.forEach((l, i) => doc.text(l, right, height - 1 - (footer.length - i) * 4 + 0.5, { align: "right" }));
+    }
+    if (pages > 1) doc.setTextColor(footer.length ? 255 : 90).text(`Página ${p} de ${pages}`, left, height - 5);
   }
   return doc.output("datauristring").split(",")[1] ?? "";
 };

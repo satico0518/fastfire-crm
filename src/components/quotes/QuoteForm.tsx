@@ -9,12 +9,12 @@ import { TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
-interface Row { key: number; description: string; quantity: string; unit: string }
-interface Fields { customer: string; contact: string; email: string; phone: string; businessLine: string; type: string; route: string; requestedBy: string }
+interface Row { key: number; description: string; quantity: string; unit: string; chapter: string }
+interface Fields { customer: string; contact: string; email: string; phone: string; city: string; project: string; businessLine: string; type: string; route: string; requestedBy: string }
 
-const EMPTY: Fields = { customer: "", contact: "", email: "", phone: "", businessLine: "PCI", type: "", route: "", requestedBy: "" };
+const EMPTY: Fields = { customer: "", contact: "", email: "", phone: "", city: "", project: "", businessLine: "PCI", type: "", route: "", requestedBy: "" };
 
-const toRows = (lines: RequestLine[], first = 0): Row[] => lines.map((l, i) => ({ key: first + i, description: l.description, quantity: amountText(l.quantity), unit: l.unit }));
+const toRows = (lines: RequestLine[], first = 0): Row[] => lines.map((l, i) => ({ key: first + i, description: l.description, quantity: amountText(l.quantity), unit: l.unit, chapter: l.chapter ?? "" }));
 
 interface Props { state: QuotesState; onCreated: (id: string) => void }
 
@@ -27,7 +27,7 @@ export const RequestQuoteForm = ({ id, ...props }: Props & { id: string }) => {
 export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicRequest }) => {
   const { run, notify } = useQuoteAction();
   const [text, setText] = useState("");
-  const [fields, setFields] = useState<Fields>(from ? { ...EMPTY, customer: from.customer, contact: from.contact, email: from.email, phone: from.phone, type: from.type, route: "B" } : EMPTY);
+  const [fields, setFields] = useState<Fields>(from ? { ...EMPTY, customer: from.customer, contact: from.contact, email: from.email, phone: from.phone, city: from.city, type: from.type, route: "B" } : EMPTY);
   const [rows, setRows] = useState<Row[] | null>(from ? toRows(from.lines) : null);
   const [read, setRead] = useState<number[]>([]);
   const [doubts, setDoubts] = useState<string[]>([]);
@@ -54,7 +54,7 @@ export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicReq
     void run(async () => {
       const lines = (rows ?? [])
         .filter((r) => r.description.trim())
-        .map((r) => ({ description: r.description.trim(), quantity: parseAmount(r.quantity) || 0, unit: r.unit.trim() }));
+        .map((r) => ({ description: r.description.trim(), quantity: parseAmount(r.quantity) || 0, unit: r.unit.trim(), chapter: r.chapter.trim() }));
       const { requestedBy, type, route, ...customer } = fields;
       const { id } = await QuotesService.create({ ...customer, type: type as QuoteType, route: route as QuoteRoute, lines }, requestedBy, doubts, from?.id);
       onCreated(id);
@@ -119,6 +119,8 @@ export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicReq
               <TextField label="Contacto" {...field("contact")} />
               <TextField label="Correo" type="email" {...field("email")} />
               <TextField label="Teléfono" {...field("phone")} />
+              <TextField label="Ciudad" {...field("city")} />
+              <TextField label="Proyecto o referencia" {...field("project")} />
               <TextField label="Tipo" select required {...field("type")}>
                 {Object.entries(TYPE_TEXT).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
               </TextField>
@@ -140,11 +142,12 @@ export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicReq
                   <TextField size="small" label="Descripción" sx={{ flex: "1 1 260px" }} value={r.description} onChange={(e) => setRow(r.key, { description: e.target.value })} />
                   <TextField size="small" label="Cantidad" sx={{ width: 110 }} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
                   <TextField size="small" label="Unidad" sx={{ width: 100 }} value={r.unit} onChange={(e) => setRow(r.key, { unit: e.target.value })} />
+                  <TextField size="small" label="Capítulo" sx={{ width: 180 }} value={r.chapter} onChange={(e) => setRow(r.key, { chapter: e.target.value })} />
                   <IconButton aria-label="Quitar ítem" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><DeleteOutlineIcon /></IconButton>
                 </Stack>
               ))}
             </Stack>
-            <Button sx={{ mt: 1 }} onClick={() => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, description: "", quantity: "", unit: "" }])}>Agregar ítem</Button>
+            <Button sx={{ mt: 1 }} onClick={() => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, description: "", quantity: "", unit: "", chapter: rows.at(-1)?.chapter ?? "" }])}>Agregar ítem</Button>
           </Paper>
           <Box><Button type="submit" variant="contained">Buscar en el catálogo</Button></Box>
         </Stack>

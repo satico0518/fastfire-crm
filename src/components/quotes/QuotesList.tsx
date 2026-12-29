@@ -9,7 +9,7 @@ import { STATUS_TEXT } from "../../utils/quotes/quote";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
 const columns: GridColDef<QuoteSummary>[] = [
-  { field: "number", headerName: "Número", width: 160, valueGetter: (_v, q) => `${q.number} v${q.version}` },
+  { field: "number", headerName: "Número", width: 160, valueGetter: (_v, q) => q.number },
   { field: "customer", headerName: "Cliente", flex: 1, minWidth: 180 },
   { field: "status", headerName: "Estado", width: 140, valueGetter: (_v, q) => STATUS_TEXT[q.status] },
   { field: "requestedBy", headerName: "Solicitó", width: 170, valueGetter: (_v, q) => q.requestedBy.name },
@@ -35,7 +35,7 @@ export const QuotesList = ({ state, onOpen }: { state: QuotesState; onOpen: (id:
         <Alert severity="warning">
           Esperan tu aprobación:{" "}
           {waiting.map((q, i) => (
-            <span key={q.id}>{i > 0 && ", "}<Link component="button" onClick={() => onOpen(q.id)}>{q.number} v{q.version} ({q.customer})</Link></span>
+            <span key={q.id}>{i > 0 && ", "}<Link component="button" onClick={() => onOpen(q.id)}>{q.number} ({q.customer})</Link></span>
           ))}
         </Alert>
       )}

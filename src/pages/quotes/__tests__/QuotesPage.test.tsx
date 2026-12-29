@@ -14,7 +14,7 @@ const service = QuotesService as jest.Mocked<typeof QuotesService>;
 
 const comercial = { key: 'comercial', name: 'Comercial' };
 const quote = (status: QuoteStatus): QuoteView => ({
-  id: 'q1', number: 'FF-2026-0001', version: 1, customer: 'Cliente Demo', status, type: 'obra', route: 'B', businessLine: 'PCI', requestedBy: comercial,
+  id: 'q1', number: '1/28-12-2026', version: 1, customer: 'Cliente Demo', status, type: 'obra', route: 'B', businessLine: 'PCI', requestedBy: comercial,
   config: { ...CONFIG, confirmed: true }, discount: 0, doubts: [], followups: [], approvedBy: null, approvedAt: null, reviewNote: null, lostReason: null,
   totals: totals({ type: 'obra', discount: 0 }, [], CONFIG), lines: [{ id: 'l1', description: 'Codo 2"', quantity: 2, unit: 'und', item: null, candidates: [], issues: [{ code: 'sin_match', text: 'No está en el catálogo' }], differences: [] }],
 } as unknown as QuoteView);
@@ -39,7 +39,7 @@ test('la lista avisa a quien debe aprobar y abre la cotización', async () => {
   service.list.mockResolvedValue([{ ...quote('por_aprobar'), createdAt: Date.now(), total: 100, sentAt: null } as unknown as QuoteSummary]);
   service.get.mockResolvedValue(quote('por_aprobar'));
   open('/cotizaciones', ['QUOTES'], 'comercial');
-  fireEvent.click(await screen.findByRole('button', { name: /FF-2026-0001 v1 \(Cliente Demo\)/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /1\/28-12-2026 \(Cliente Demo\)/ }));
   expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeEnabled();
 });
 
@@ -55,7 +55,7 @@ test('con ítems por resolver no se pide aprobación, y se puede crear el produc
   service.createProduct.mockResolvedValue({});
   open('/cotizaciones?id=q1');
   expect(await screen.findByRole('button', { name: 'Pedir aprobación' })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('Precio (si lo tienes)'), { target: { value: '45.000' } });
+  fireEvent.change(screen.getByLabelText('Precio de venta (si lo tienes)'), { target: { value: '45.000' } });
   fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
   await waitFor(() => expect(service.createProduct).toHaveBeenCalledWith('q1', 'l1', expect.objectContaining({ description: 'Codo 2"', price: 45000 })));
 });

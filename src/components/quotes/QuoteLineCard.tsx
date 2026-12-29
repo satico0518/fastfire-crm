@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Box, Button, Collapse, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
-import { CatalogItem, QuoteLineView } from "../../interfaces/Quote";
+import { CatalogItem, QuoteConfig, QuoteLineView } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { amountText, money, parseAmount } from "../../utils/quotes/format";
+import { saleFromCost } from "../../utils/quotes/pricing";
 import { useQuoteAction } from "./useQuoteAction";
 
 const positive = (text: string): number => {
@@ -13,9 +14,9 @@ const positive = (text: string): number => {
 
 const label = (i: CatalogItem): string => [i.code, i.description, i.brand, money(i.price)].filter(Boolean).join(" · ");
 
-interface Props { quoteId: string; line: QuoteLineView; editable: boolean; reload: () => Promise<void> }
+interface Props { quoteId: string; line: QuoteLineView; config: QuoteConfig; editable: boolean; reload: () => Promise<void> }
 
-export const QuoteLineCard = ({ quoteId, line, editable, reload }: Props) => {
+export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props) => {
   const { run, notify } = useQuoteAction();
   const pending = line.issues.length > 0;
   const mustChoose = !line.item || line.issues.some((i) => i.code === "revisar");
@@ -25,6 +26,8 @@ export const QuoteLineCard = ({ quoteId, line, editable, reload }: Props) => {
   const [code, setCode] = useState(mustChoose ? "" : line.item!.code);
   const [quantity, setQuantity] = useState(amountText(line.quantity));
   const [unit, setUnit] = useState(line.unit);
+  const [chapter, setChapter] = useState(line.chapter ?? "");
+  const [cost, setCost] = useState("");
   const [price, setPrice] = useState(line.item?.price ? amountText(line.item.price) : "");
   const [product, setProduct] = useState({ description: line.description, unit: line.unit, code: "", price: "", supplier: "" });
 
@@ -78,14 +81,22 @@ export const QuoteLineCard = ({ quoteId, line, editable, reload }: Props) => {
                 <TextField size="small" label="Buscar otro en el catálogo" sx={{ flex: "1 1 280px" }} value={query} onChange={(e) => setQuery(e.target.value)} />
                 <Button type="submit" variant="outlined">Buscar</Button>
               </Stack>
-              <Stack {...row} onSubmit={act(async () => { await QuotesService.setQuantity(quoteId, line.id, positive(quantity), unit); })}>
+              <Stack {...row} onSubmit={act(async () => { await QuotesService.setQuantity(quoteId, line.id, positive(quantity), unit, chapter); })}>
                 <TextField size="small" label="Cantidad" sx={{ width: 120 }} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
                 <TextField size="small" label="Unidad" sx={{ width: 110 }} value={unit} onChange={(e) => setUnit(e.target.value)} />
-                <Button type="submit" variant="outlined">Guardar cantidad</Button>
+                <TextField size="small" label="Capítulo" sx={{ width: 200 }} value={chapter} onChange={(e) => setChapter(e.target.value)} />
+                <Button type="submit" variant="outlined">Guardar</Button>
               </Stack>
               {line.item ? (
                 <Stack {...row} onSubmit={act(async () => { await QuotesService.setPrice(line.item!.code, positive(price)); return "Precio guardado en el catálogo con fecha de hoy"; })}>
-                  <TextField size="small" label="Precio de hoy, antes de IVA" sx={{ width: 240 }} value={price} onChange={(e) => setPrice(e.target.value)}
+                  {config.margin > 0 && (
+                    <TextField size="small" label="Costo del proveedor, sin IVA" sx={{ width: 240 }} value={cost} onChange={(e) => {
+                      setCost(e.target.value);
+                      const n = parseAmount(e.target.value);
+                      if (n > 0) setPrice(amountText(saleFromCost(n, config)));
+                    }} helperText="Calcula la venta como en el listado" />
+                  )}
+                  <TextField size="small" label="Precio de venta de hoy" sx={{ width: 240 }} value={price} onChange={(e) => setPrice(e.target.value)}
                     helperText={line.item.priceDate ? `El actual es del ${line.item.priceDate}` : undefined} />
                   <Button type="submit" variant="outlined">Guardar precio</Button>
                 </Stack>
@@ -99,7 +110,7 @@ export const QuoteLineCard = ({ quoteId, line, editable, reload }: Props) => {
                     <TextField size="small" required label="Descripción" sx={{ flex: "1 1 260px" }} value={product.description} onChange={(e) => setProduct({ ...product, description: e.target.value })} />
                     <TextField size="small" required label="Unidad" sx={{ width: 100 }} value={product.unit} onChange={(e) => setProduct({ ...product, unit: e.target.value })} />
                     <TextField size="small" label="Código (opcional)" sx={{ width: 160 }} value={product.code} onChange={(e) => setProduct({ ...product, code: e.target.value })} />
-                    <TextField size="small" label="Precio (si lo tienes)" sx={{ width: 170 }} value={product.price} onChange={(e) => setProduct({ ...product, price: e.target.value })} />
+                    <TextField size="small" label="Precio de venta (si lo tienes)" sx={{ width: 230 }} value={product.price} onChange={(e) => setProduct({ ...product, price: e.target.value })} />
                     <TextField size="small" label="Proveedor" sx={{ width: 180 }} value={product.supplier} onChange={(e) => setProduct({ ...product, supplier: e.target.value })} />
                     <Button type="submit" variant="outlined">Crear producto</Button>
                   </Stack>

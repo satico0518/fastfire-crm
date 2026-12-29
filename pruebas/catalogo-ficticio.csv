@@ -1,7 +1,7 @@
-codigo;descripcion;marca;unidad;precio base;descuento;fecha;proveedor
-PR-001;"Rociador pendent K5.6 1/2"" 68°C";Marca Demo;und;28.000;0;2026-12-20;Proveedor Demo
-PR-002;"Válvula mariposa ranurada 4"" con supervisión";Marca Demo;und;1.250.000;10%;2026-12-20;Proveedor Demo
-PR-003;"Codo ranurado 90° 4""";Marca Demo;und;45.000;0;2026-12-20;Proveedor Demo
-PR-004;"Tubería SCH 10 4""";Marca Demo;m;98.000;5%;2026-12-20;Proveedor Demo
-PR-005;Extintor PQS ABC 10 lb;Marca Demo;und;85.000;0;2026-06-01;Proveedor Demo
-PR-006;Bomba jockey 10 GPM;Marca Demo;und;;;;Proveedor Demo
+codigo;descripcion;marca;unidad;precio de venta;fecha;proveedor
+PR-001;"Rociador pendent K5.6 1/2"" 68°C";Marca Demo;und;28.000;2026-12-20;Proveedor Demo
+PR-002;"Válvula mariposa ranurada 4"" con supervisión";Marca Demo;und;1.125.000;2026-12-20;Proveedor Demo
+PR-003;"Codo ranurado 90° 4""";Marca Demo;und;45.000;2026-12-20;Proveedor Demo
+PR-004;"Tubería SCH 10 4""";Marca Demo;m;93.100;2026-12-20;Proveedor Demo
+PR-005;Extintor PQS ABC 10 lb;Marca Demo;und;85.000;2026-06-01;Proveedor Demo
+PR-006;Bomba jockey 10 GPM;Marca Demo;und;;;Proveedor Demo

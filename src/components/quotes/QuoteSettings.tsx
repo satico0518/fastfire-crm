@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
-import { QuotesState } from "../../interfaces/Quote";
+import { QuotesState, QuoteType } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { useUsersStore } from "../../stores/users/users.store";
 import { useWorkgroupStore } from "../../stores/workgroups/workgroups.store";
 import { parsePercent, percentText } from "../../utils/quotes/format";
-import { bogotaDate } from "../../utils/quotes/quote";
+import { TYPE_TEXT } from "../../utils/quotes/quote";
 import { useQuoteAction } from "./useQuoteAction";
 
 export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChanged: () => Promise<void> }) => {
@@ -13,16 +13,25 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
   const workgroups = useWorkgroupStore((s) => s.workgroups) ?? [];
   const users = (useUsersStore((s) => s.users) ?? []).filter((u) => u.isActive && !u.permissions?.includes("PROVIDER"));
   const c = state.config;
-  const thisYear = Number(bogotaDate(Date.now()).slice(0, 4));
   const [f, setF] = useState({
     administracion: percentText(c.aiu.administracion), imprevistos: percentText(c.aiu.imprevistos), utilidad: percentText(c.aiu.utilidad), iva: percentText(c.iva),
-    maxPriceAgeDays: String(c.maxPriceAgeDays), validityDays: String(c.validityDays), paymentTerms: c.paymentTerms, directorEmail: c.directorEmail,
-    last: String(c.lastConsecutive.year === thisYear ? c.lastConsecutive.number : 0), taskWorkgroupKey: c.taskWorkgroupKey, taskOwnerKey: c.taskOwnerKey, aiMonthlyLimit: String(c.aiMonthlyLimit),
+    maxPriceAgeDays: String(c.maxPriceAgeDays), validityDays: String(c.validityDays), directorEmail: c.directorEmail,
+    last: String(c.lastConsecutive), taskWorkgroupKey: c.taskWorkgroupKey, taskOwnerKey: c.taskOwnerKey, aiMonthlyLimit: String(c.aiMonthlyLimit),
   });
+  const [texts, setTexts] = useState({ paymentTerms: c.paymentTerms, scope: c.scope, notes: c.notes });
+  const [company, setCompany] = useState(c.company);
+  const [type, setType] = useState<QuoteType>("obra");
   const [confirmed, setConfirmed] = useState(c.confirmed);
   const [publicRequests, setPublicRequests] = useState(c.publicRequests);
   const field = (name: keyof typeof f, label: string) => ({
     label, size: "small" as const, value: f[name], disabled: !state.user.isAdmin, onChange: (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value }),
+  });
+  const textField = (name: keyof typeof texts, label: string) => ({
+    label, size: "small" as const, fullWidth: true, multiline: true, maxRows: 12, disabled: !state.user.isAdmin, value: texts[name][type],
+    onChange: (e: { target: { value: string } }) => setTexts({ ...texts, [name]: { ...texts[name], [type]: e.target.value } }),
+  });
+  const companyField = (name: keyof typeof company, label: string) => ({
+    label, size: "small" as const, disabled: !state.user.isAdmin, value: company[name], onChange: (e: { target: { value: string } }) => setCompany({ ...company, [name]: e.target.value }),
   });
   const known = (keys: (string | undefined)[], value: string) => (keys.includes(value) ? value : "");
 
@@ -32,8 +41,8 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
       void run(async () => {
         await QuotesService.saveConfig({
           iva: parsePercent(f.iva), aiu: { administracion: parsePercent(f.administracion), imprevistos: parsePercent(f.imprevistos), utilidad: parsePercent(f.utilidad) },
-          maxPriceAgeDays: Number(f.maxPriceAgeDays), validityDays: Number(f.validityDays), paymentTerms: f.paymentTerms, directorEmail: f.directorEmail,
-          lastConsecutive: { year: thisYear, number: Number(f.last) }, taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
+          maxPriceAgeDays: Number(f.maxPriceAgeDays), validityDays: Number(f.validityDays), paymentTerms: texts.paymentTerms, scope: texts.scope, notes: texts.notes, company, margin: c.margin, directorEmail: f.directorEmail,
+          lastConsecutive: Number(f.last), taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
         });
         await onChanged();
         notify("Parámetros guardados");
@@ -48,7 +57,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
           <TextField {...field("iva", "IVA (%)")} />
           <TextField {...field("maxPriceAgeDays", "Un precio vence a los (días)")} />
           <TextField {...field("validityDays", "Validez de la cotización (días)")} />
-          <TextField {...field("last", "Último consecutivo usado este año")} />
+          <TextField {...field("last", "Último consecutivo usado")} />
           <TextField {...field("aiMonthlyLimit", "Tope de lecturas con IA al mes")}
             helperText={state.ai ? `${state.aiUsed} usadas este mes. Con 0 se apaga` : "La IA aún no está conectada"} />
           <TextField {...field("directorEmail", "Correo del Director Comercial")} type="email" />
@@ -61,12 +70,32 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
             {users.map((u) => <MenuItem key={u.key} value={u.key}>{u.firstName} {u.lastName}</MenuItem>)}
           </TextField>
         </Box>
-        <TextField {...field("paymentTerms", "Forma de pago general")} fullWidth sx={{ mt: 2 }} />
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra, el IVA se calcula sobre la utilidad. En diseño y suministro, sobre el subtotal.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra o cantidades, el IVA se calcula sobre la utilidad. En los demás tipos, sobre el subtotal.</Typography>
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={publicRequests} onChange={(e) => setPublicRequests(e.target.checked)} />}
           label="Recibir solicitudes por el formulario público." sx={{ display: "flex" }} />
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
           label="La empresa confirmó estos valores. Sin esto no se puede aprobar ninguna cotización." />
+      </Paper>
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="h6" component="h2" gutterBottom>Textos de la cotización</Typography>
+        <Stack spacing={2}>
+          <TextField select size="small" label="Textos para" value={type} onChange={(e) => setType(e.target.value as QuoteType)} sx={{ maxWidth: 320 }}>
+            {Object.entries(TYPE_TEXT).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+          </TextField>
+          <TextField {...textField("scope", "Presentación y alcance, antes de la tabla")} />
+          <TextField {...textField("paymentTerms", "Forma de pago")} />
+          <TextField {...textField("notes", "Notas, una por línea")} />
+        </Stack>
+      </Paper>
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="h6" component="h2" gutterBottom>Datos de la empresa</Typography>
+        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+          <TextField {...companyField("header", "Encabezado: razón social y NIT")} multiline />
+          <TextField {...companyField("footer", "Pie de página: dirección y contacto")} multiline />
+          <TextField {...companyField("bank", "Cuenta para consignar")} multiline />
+          <TextField {...companyField("signer", "Quién firma")} />
+          <TextField {...companyField("signerRole", "Cargo de quien firma")} />
+        </Box>
       </Paper>
       {state.user.isAdmin && <Box><Button type="submit" variant="contained">Guardar</Button></Box>}
     </Stack>

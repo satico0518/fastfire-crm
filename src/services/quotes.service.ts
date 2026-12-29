@@ -2,6 +2,7 @@ import { auth } from "../firebase/firebase.config";
 import {
   CatalogItem, FollowupDue, MissingPrice, PublicRequest, QuoteConfig, QuoteRequest, QuoteStatus, QuoteSummary, QuotesState, QuoteView, ReadRequest, RequestLine,
 } from "../interfaces/Quote";
+import { readSheets } from "../utils/quotes/sheets";
 
 /**
  * A diferencia de los demás servicios, no usa Firebase directamente: todo pasa por la
@@ -47,7 +48,8 @@ export class QuotesService {
   static saveConfig = (config: QuoteConfig) => call("saveConfig", { config });
 
   static searchCatalog = (query: string) => call<CatalogItem[]>("searchCatalog", { query });
-  static importCatalog = async (file: File) => call<{ loaded: number; warnings: string[] }>("importCatalog", await toBase64(file));
+  static importCatalog = async (file: File, date: string) =>
+    call<{ loaded: number; warnings: string[] }>("importCatalog", { sheets: await readSheets(await file.arrayBuffer(), file.name), date });
   static setPrice = (code: string, price: number, supplier?: string) => call("setPrice", { code, price, supplier });
 
   static readText = (text: string) => call<ReadRequest>("read", { text });
@@ -66,11 +68,11 @@ export class QuotesService {
 
   static addLine = (id: string, line: RequestLine) => call("addLine", { id, ...line });
   static removeLine = (id: string, lineId: string) => call("removeLine", { id, lineId });
-  static setQuantity = (id: string, lineId: string, quantity: number, unit: string) => call("setQuantity", { id, lineId, quantity, unit });
+  static setQuantity = (id: string, lineId: string, quantity: number, unit: string, chapter: string) => call("setQuantity", { id, lineId, quantity, unit, chapter });
   static confirmItem = (id: string, lineId: string, code: string) => call<{ learned: boolean }>("confirmItem", { id, lineId, code });
   static createProduct = (id: string, lineId: string, product: { description: string; unit: string; code?: string; price?: number; supplier?: string }) =>
     call("createProduct", { ...product, id, lineId });
-  static setTerms = (id: string, terms: { discount: number; paymentTerms: string; requestedBy: string }) => call("setTerms", { id, ...terms });
+  static setTerms = (id: string, terms: { discount: number; paymentTerms: string; project: string; city: string; scope: string; requestedBy: string }) => call("setTerms", { id, ...terms });
   static setStatus = (id: string, status: QuoteStatus, note?: string) => call<{ taskClosed: boolean | null }>("setStatus", { id, status, note });
   static newVersion = (id: string) => call<{ id: string }>("newVersion", { id });
 

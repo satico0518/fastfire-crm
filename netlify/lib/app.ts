@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import ExcelJS from 'exceljs';
-import type { MissingPrice, Quote, QuotesState, QuoteSummary, QuoteUser, ReadRequest } from '../../src/interfaces/Quote';
+import type { MissingPrice, Quote, QuotesState, QuoteSummary, QuoteUser, ReadRequest, Sheet } from '../../src/interfaces/Quote';
 import { normalize } from '../../src/utils/quotes/normalizer';
 import {
   addFollowup, addLine, bogotaDate, changeStatus, followupDue, isDraft, markPriceRequest, matchOf, missingPrices, QuoteError, removeLine, setQuantity,
@@ -33,6 +33,13 @@ function fileOf(b: Body): { name: string; base64: string; data: Buffer } {
   if (!data.length) throw new QuoteError('El archivo está vacío');
   if (data.length > MAX_FILE) throw new QuoteError('El archivo es demasiado grande (máximo 4 MB)');
   return { name: String(b.name ?? ''), base64, data };
+}
+
+/** El listado se lee en el navegador, porque el archivo supera lo que Netlify recibe. */
+function sheetsOf(v: unknown): Sheet[] {
+  if (!Array.isArray(v) || !v.every((s) => s && typeof s.name === 'string' && Array.isArray(s.rows) && s.rows.every(Array.isArray))) throw new QuoteError('No pude leer el archivo');
+  if (v.reduce((n: number, s: Sheet) => n + s.rows.length, 0) > 20_000) throw new QuoteError('El listado tiene demasiadas filas (máximo 20.000)');
+  return v as Sheet[];
 }
 
 const readable = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -72,7 +79,7 @@ async function requestFile(store: Store, files: Files, id: string, index: number
 async function excelOf(q: Quote, store: Store, now: number): Promise<string> {
   const [catalog, config] = await Promise.all([store.catalog(), store.config()]);
   const wb = buildQuote(q, q.lines.map((l) => matchOf(l, catalog)), {
-    number: q.number, version: q.version, date: new Date(q.approvedAt ?? now), config: q.config ?? config, approved: !isDraft(q),
+    number: q.number, date: new Date(q.approvedAt ?? now), config: q.config ?? config, approved: !isDraft(q),
   });
   return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
 }
@@ -87,7 +94,7 @@ export async function controlBook(quotes: QuoteSummary[]): Promise<string> {
   ];
   ws.columns = columns.map(([header, width]) => ({ header, width }));
   ws.getRow(1).font = { bold: true };
-  for (const q of [...quotes].sort((a, b) => a.number.localeCompare(b.number) || a.version - b.version)) {
+  for (const q of [...quotes].sort((a, b) => parseInt(a.number, 10) - parseInt(b.number, 10) || a.version - b.version)) {
     ws.addRow([q.number, q.version, q.customer, q.businessLine, q.phone, q.email, bogotaDate(q.createdAt), q.total, STATUS_TEXT[q.status],
       q.requestedBy.name, q.approvedBy, q.sentAt ? bogotaDate(q.sentAt) : '',
       [q.route === 'B' ? 'Cotizado sobre cuadro de cantidades del cliente' : 'Cantidades validadas por Diseño', q.lostReason ? `Perdida: ${q.lostReason}` : ''].filter(Boolean).join('. ')]);
@@ -118,9 +125,8 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
       }).slice(0, 50);
     }
     case 'importCatalog': {
-      const { name, data } = fileOf(b);
-      const r = await readable(() => importCatalog(data, name));
-      await store.loadCatalog(r.items);
+      const r = await readable(async () => importCatalog(sheetsOf(b.sheets), String(b.date ?? ''), bogotaDate(now())));
+      await store.loadCatalog(r.items, r.margin);
       return { loaded: r.items.length, warnings: r.warnings };
     }
     case 'setPrice': await store.setPrice(String(b.code), Number(b.price), b.supplier, user); return {};
@@ -134,16 +140,16 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
     case 'list': return store.summaries();
     case 'get': return view(await store.quote(id));
     case 'addLine': {
-      const line = await store.line({ description: b.description, quantity: Number(b.quantity), unit: b.unit });
+      const line = await store.line({ description: b.description, quantity: Number(b.quantity), unit: b.unit, chapter: b.chapter });
       return view(await store.change(id, (q) => addLine(q, line)));
     }
     case 'removeLine': return view(await store.change(id, (q) => removeLine(q, lineId)));
-    case 'setQuantity': return view(await store.change(id, (q) => setQuantity(q, lineId, Number(b.quantity), b.unit)));
+    case 'setQuantity': return view(await store.change(id, (q) => setQuantity(q, lineId, Number(b.quantity), b.unit, b.chapter)));
     case 'confirmItem': return { learned: await store.confirm(id, lineId, String(b.code ?? '')) };
     case 'createProduct': await store.createProduct(id, lineId, b as never, user); return {};
     case 'setTerms': {
       const requestedBy = await store.person(String(b.requestedBy ?? ''));
-      return view(await store.change(id, (q) => setTerms(q, { discount: Number(b.discount), paymentTerms: b.paymentTerms, requestedBy })));
+      return view(await store.change(id, (q) => setTerms(q, { discount: Number(b.discount), paymentTerms: b.paymentTerms, project: b.project, city: b.city, scope: b.scope, requestedBy })));
     }
     case 'setStatus': {
       const [config, catalog] = await Promise.all([store.config(), store.catalog()]);
@@ -170,7 +176,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
     case 'excel': return { base64: await excelOf(await store.quote(id), store, now()) };
     case 'control': {
       const year = Number(b.year) || Number(bogotaDate(now()).slice(0, 4));
-      return { year, base64: await controlBook((await store.summaries()).filter((s) => s.number.split('-')[1] === String(year))) };
+      return { year, base64: await controlBook((await store.summaries()).filter((s) => bogotaDate(s.createdAt).startsWith(String(year)))) };
     }
     default: throw new QuoteError('No existe esa función');
   }

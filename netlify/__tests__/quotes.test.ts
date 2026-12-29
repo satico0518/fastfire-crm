@@ -4,11 +4,13 @@ import type { QuotesState, QuoteStatus, QuoteView } from '../../src/interfaces/Q
 import { buildEmail } from '../../src/utils/quotes/email';
 import { CONFIG } from '../../src/utils/quotes/pricing';
 import { handle, type Deps } from '../lib/app';
+import { readSheets } from '../../src/utils/quotes/sheets';
 import { FakeDb } from './fakeDb';
 import { CATALOG } from './sample';
 
 // Las respuestas vienen de otro contexto de Jest, donde assert.deepEqual no reconoce los objetos.
 const same = (actual: unknown, expected: unknown, message?: string) => { try { expect(actual).toEqual(expected); } catch (e) { throw message ? new Error(`${message}\n${(e as Error).message}`) : e; } };
+const sheets = (csv: string) => readSheets(new TextEncoder().encode(csv).buffer as ArrayBuffer, 'c.csv');
 const HOUR = 3_600_000;
 const user = (key: string, firstName: string, permissions: string[], extra = {}) => ({ id: key, key, firstName, lastName: '', email: `${key}@example.com`, isActive: true, permissions, ...extra });
 const LINES = [
@@ -41,8 +43,8 @@ function setup() {
   };
   const csv = 'codigo;descripcion;unidad;precio;fecha;sinonimos\n' + CATALOG.map((i) =>
     [i.code, i.description, i.unit, i.price ?? '', i.priceDate ?? '', i.synonyms.join(';')].map((x) => `"${String(x).replaceAll('"', '""')}"`).join(';')).join('\n');
-  const config = (extra = {}) => ok('gerente', 'saveConfig', { config: { ...CONFIG, confirmed: true, taskWorkgroupKey: 'wg1', taskOwnerKey: 'aux', directorEmail: 'director@example.com', ...extra } });
-  const load = () => ok('aux', 'importCatalog', { name: 'c.csv', base64: Buffer.from(csv).toString('base64') });
+  const config = (extra = {}) => ok('gerente', 'saveConfig', { config: { ...CONFIG, aiu: { administracion: 0.1, imprevistos: 0.05, utilidad: 0.05 }, confirmed: true, taskWorkgroupKey: 'wg1', taskOwnerKey: 'aux', directorEmail: 'director@example.com', ...extra } });
+  const load = async () => ok('aux', 'importCatalog', { sheets: await sheets(csv) });
   return { db, deps, send, ok, fails, config, load, advance: (h: number) => { clock += h * HOUR; } };
 }
 
@@ -57,16 +59,16 @@ test('solo entran usuarios activos con permiso', async () => {
 
 test('flujo completo según PROC-COM-001', async () => {
   const { db, ok, fails, config, load, advance } = setup();
-  await config({ confirmed: false, lastConsecutive: { year: 0, number: 412 } });
+  await config({ confirmed: false, lastConsecutive: 412 });
   await load();
   const { id } = await ok<{ id: string }>('aux', 'create', { request: REQUEST, requestedBy: 'comercial', doubts: ['duda'] });
   const get = () => ok<QuoteView>('aux', 'get', { id });
   const status = (who: string, s: QuoteStatus, note?: string) => ok<{ taskClosed: boolean | null }>(who, 'setStatus', { id, status: s, note });
   let q = await get();
-  assert.equal(q.number, 'FF-2026-0413');
+  assert.equal(q.number, '413/28-12-2026');
   same(q.lines.map((l) => l.status), ['auto', 'revisar', 'sin_match']);
   const task = () => db.get(`tasks/${q.taskKey}`) as Promise<{ name: string; status: string; ownerKeys: string[]; history: unknown[] }>;
-  same([(await task()).name, (await task()).status, (await task()).ownerKeys], ['Cotización FF-2026-0413 · Cliente X', 'TODO', ['aux']]);
+  same([(await task()).name, (await task()).status, (await task()).ownerKeys], ['Cotización 413/28-12-2026 · Cliente X', 'TODO', ['aux']]);
 
   await fails('aux', 'setStatus', { id, status: 'por_aprobar' }, /AIU/);
   await config();
@@ -76,7 +78,7 @@ test('flujo completo según PROC-COM-001', async () => {
   assert.equal(missing.length, 2);
   const { message } = await ok<{ message: string }>('aux', 'requestPrices', { supplier: 'Proveedor X', lineIds: missing.map((m) => m.lineId) });
   assert.match(message, /Bomba jockey 10 GPM - 1 und/);
-  assert.doesNotMatch(message, /Cliente X|FF-2026/);
+  assert.doesNotMatch(message, /Cliente X|413/);
   assert.ok((await ok<{ supplier: string }[]>('aux', 'missingPrices')).every((m) => m.supplier === 'Proveedor X'));
 
   same(await ok('aux', 'confirmItem', { id, lineId: q.lines[1]!.id, code: 'EJ-005' }), { learned: true });
@@ -84,7 +86,7 @@ test('flujo completo según PROC-COM-001', async () => {
   await ok('aux', 'createProduct', { id, lineId: q.lines[2]!.id, description: 'Bomba jockey 10 GPM', unit: 'und', price: 4_000_000 });
   assert.equal((await ok<unknown[]>('aux', 'missingPrices')).length, 0);
 
-  await ok('aux', 'setTerms', { id, discount: 0.1, paymentTerms: 'Contado', requestedBy: 'comercial' });
+  await ok('aux', 'setTerms', { id, discount: 0.1, paymentTerms: 'Contado', project: 'Bodega', city: 'Cali', scope: '', requestedBy: 'comercial' });
   await status('aux', 'por_aprobar');
   await fails('aux', 'removeLine', { id, lineId: q.lines[0]!.id }, /no es un borrador/);
   await fails('gerente', 'setStatus', { id, status: 'enviada' }, /no puede pasar/);
@@ -107,7 +109,7 @@ test('flujo completo según PROC-COM-001', async () => {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from((await ok<{ base64: string }>('aux', 'excel', { id })).base64, 'base64') as never);
   let total = 0;
-  wb.worksheets[0]!.eachRow((r) => { if (r.getCell(6).value === 'TOTAL') total = (r.getCell(7).value as { result: number }).result; });
+  wb.worksheets[0]!.eachRow((r) => { if (r.getCell(2).value === 'TOTAL PROPUESTA') total = (r.getCell(7).value as { result: number }).result; });
   assert.ok(Math.abs(total - q.totals.total) < 0.01, 'pantalla y Excel coinciden');
 
   const mail = buildEmail(q, [{ name: 'a.xlsx', type: 'x/y', base64: 'QQ==' }]);
@@ -120,11 +122,11 @@ test('flujo completo según PROC-COM-001', async () => {
 
   const { id: v2 } = await ok<{ id: string }>('aux', 'newVersion', { id });
   const second = await ok<QuoteView>('aux', 'get', { id: v2 });
-  same([second.number, second.version, second.status, second.lines[0]!.item!.price], ['FF-2026-0413', 2, 'borrador', 99000]);
+  same([second.number, second.version, second.status, second.lines[0]!.item!.price], ['413-2/28-12-2026', 2, 'borrador', 99000]);
 
   const { id: other } = await ok<{ id: string }>('aux', 'create', { request: { ...REQUEST, lines: [{ description: 'valvula mariposa 4" RANURADA', quantity: 1, unit: 'und' }] }, requestedBy: 'gerente' });
   const o = await ok<QuoteView>('aux', 'get', { id: other });
-  same([o.number, o.lines[0]!.status], ['FF-2026-0414', 'auto'], 'sigue el consecutivo y recuerda la corrección');
+  same([o.number, o.lines[0]!.status], ['414/28-12-2026', 'auto'], 'sigue el consecutivo y recuerda la corrección');
 
   const overdue = async () => (await ok<{ overdue: boolean }[]>('gerente', 'followups'))[0]?.overdue;
   advance(23); assert.equal(await overdue(), false);
@@ -161,8 +163,7 @@ test('sin grupo configurado no crea tarea, y borrar la tarea no impide enviar', 
 test('recargar el catálogo no borra precios ni sinónimos', async () => {
   const { ok, load } = setup();
   await load();
-  const base64 = Buffer.from('codigo;descripcion;precio\nEJ-001;"Rociador pendent K5.6 1/2"" 68°C";\n').toString('base64');
-  await ok('aux', 'importCatalog', { name: 'c.csv', base64 });
+  await ok('aux', 'importCatalog', { sheets: await sheets('codigo;descripcion;precio\nEJ-001;"Rociador pendent K5.6 1/2"" 68°C";\n') });
   const [i] = await ok<{ price: number; synonyms: string[] }[]>('aux', 'searchCatalog', { query: 'EJ-001' });
   same([i!.price, i!.synonyms.length], [28000, 1]);
 });
@@ -171,6 +172,7 @@ test('archivos no válidos dan un mensaje claro', async () => {
   const { fails } = setup();
   await fails('aux', 'read', { name: 'a.pdf', base64: 'QQ==' }, /conectar la IA/);
   await fails('aux', 'read', { name: 'a.xlsx', base64: 'QQ==' }, /./);
+  await fails('aux', 'importCatalog', { sheets: 'x' }, /No pude leer/);
   await fails('aux', 'read', { name: 'a.dwg', base64: 'QQ==' }, /no admitido/);
   await fails('aux', 'get', { id: '../users/gerente' }, /no existe/);
 });

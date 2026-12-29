@@ -62,7 +62,7 @@ test('la solicitud crea radicado y tarea, y se convierte en cotización con esa 
   const q = (await staff<QuoteView>('get', { id: twice.find((x) => x.status === 200)!.data.id })).data;
   assert.equal(q.taskKey, taskKey);
   assert.equal(q.source!.number, 'SOL-2026-0001');
-  assert.match((await db.get(`tasks/${taskKey}`) as { name: string }).name, /^Cotización FF-2026-0001/);
+  assert.match((await db.get(`tasks/${taskKey}`) as { name: string }).name, /^Cotización 1\//);
   assert.equal(Object.keys(await db.get('tasks') as object).length, 1);
   assert.equal((await staff<PublicRequest[]>('inbox')).data.length, 0);
 });

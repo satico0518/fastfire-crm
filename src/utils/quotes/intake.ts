@@ -48,7 +48,7 @@ export function readIntake(body: Record<string, unknown>, today: string): Intake
   const id = typeof body.id === 'string' && /^[0-9a-f-]{36}$/.test(body.id) ? body.id : need('', 'Solicitud no válida. Recarga la página');
   const email = text(body.email, 120);
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) throw new QuoteError('Escribe un correo válido');
-  if (body.type !== 'obra' && body.type !== 'diseno' && body.type !== 'suministro') throw new QuoteError('Elige el tipo de trabajo');
+  if (body.type !== 'obra' && body.type !== 'diseno' && body.type !== 'mantenimiento' && body.type !== 'suministro') throw new QuoteError('Elige el tipo de trabajo');
   if (body.consent !== true) throw new QuoteError('Falta autorizar el uso de tus datos');
   const neededBy = text(body.neededBy, 10);
   if (neededBy && (!/^\d{4}-\d\d-\d\d$/.test(neededBy) || neededBy < today)) throw new QuoteError('La fecha en que lo necesitas debe ser de hoy en adelante');

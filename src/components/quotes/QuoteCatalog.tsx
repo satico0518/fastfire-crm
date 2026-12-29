@@ -9,22 +9,25 @@ import { useQuoteAction } from "./useQuoteAction";
 export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChanged: () => Promise<void> }) => {
   const { run } = useQuoteAction();
   const [query, setQuery] = useState("");
+  const [date, setDate] = useState("");
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [result, setResult] = useState<{ loaded: number; warnings: string[] } | null>(null);
   return (
     <Stack spacing={2}>
       <Paper sx={{ p: 2 }}>
         <Typography gutterBottom>{state.products} producto(s) en el catálogo de cotizaciones. Es independiente del inventario.</Typography>
+        <TextField type="date" size="small" label="Fecha de los precios" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }}
+          helperText="Desde ella se cuenta el vencimiento" sx={{ mr: 2, mb: 1 }} />
         <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
           Cargar o actualizar
           <input hidden type="file" accept=".xlsx,.csv" onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) void run(async () => { setResult(await QuotesService.importCatalog(file)); await onChanged(); });
+            if (file) void run(async () => { setResult(await QuotesService.importCatalog(file, date)); await onChanged(); });
           }} />
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Columnas: descripción y precio base (obligatorias), código, marca, descuento, IVA, total, unidad, fecha del precio, proveedor y sinónimos separados por punto y coma. Se cotiza el precio base menos el descuento.
+          Sirve el listado de precios de la empresa tal como está: se toman las hojas visibles con precio de venta y se avisa cuáles no se cargaron. También un Excel o CSV sencillo con descripción y precio de venta, y si quieres código, marca, unidad, fecha, proveedor y sinónimos.
         </Typography>
       </Paper>
       {result && (

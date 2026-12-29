@@ -1,7 +1,7 @@
 import type {
   CatalogItem, FollowupDue, Match, Quote, QuoteConfig, QuoteLine, QuoteStatus, QuoteSummary, QuoteUser, QuoteView, RequestLine,
 } from '../../interfaces/Quote';
-import { differences, matchLine } from './normalizer';
+import { differences, matchLine, parse } from './normalizer';
 import { QuoteError } from './error';
 import { ISSUE_TEXT, issues, totals, type Issue } from './pricing';
 
@@ -16,7 +16,7 @@ export const STATUS_TEXT: Record<QuoteStatus, string> = {
   borrador: 'Borrador', por_aprobar: 'Por aprobar', aprobada: 'Aprobada', enviada: 'Enviada',
   negociacion: 'En negociación', ganada: 'Ganada', perdida: 'Perdida',
 };
-export const TYPE_TEXT = { obra: 'Obra (AIU + IVA)', diseno: 'Diseño (solo IVA)', suministro: 'Suministro (solo IVA)' } as const;
+export const TYPE_TEXT = { obra: 'Obra o cantidades (AIU + IVA)', diseno: 'Diseño (solo IVA)', mantenimiento: 'Mantenimiento (solo IVA)', suministro: 'Suministro (solo IVA)' } as const;
 export const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
   borrador: ['por_aprobar'],
   por_aprobar: ['aprobada', 'borrador'],
@@ -29,8 +29,37 @@ export const NEXT: Record<QuoteStatus, QuoteStatus[]> = {
 const NEEDS_PRICE: Issue[] = ['sin_match', 'sin_precio', 'precio_vencido'];
 
 export const bogotaDate = (at: number): string => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-// PENDIENTE: formato de consecutivo supuesto; ajustarlo al que use la empresa.
-export const quoteNumber = (year: number, n: number): string => `FF-${year}-${String(n).padStart(4, '0')}`;
+/** Como numera la empresa: 1234/31-12-2026 y, desde la segunda versión, 1234-2/31-12-2026. */
+export const quoteNumber = (n: number, version: number, at: number): string =>
+  `${n}${version > 1 ? `-${version}` : ''}/${bogotaDate(at).split('-').reverse().join('-')}`;
+
+/** Ítems agrupados por capítulo, en el orden en que aparecen. */
+export function byChapter<T extends { chapter?: string }>(lines: T[]): { chapter: string; lines: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const l of lines) groups.set(l.chapter ?? '', [...(groups.get(l.chapter ?? '') ?? []), l]);
+  return [...groups].map(([chapter, all]) => ({ chapter, lines: all }));
+}
+
+/** Diámetro de un producto como se escribe en la plantilla: 2.1/2" x 1". */
+export function diameter(description: string): string {
+  const FRACTIONS: Record<string, string> = { '0.125': '1/8', '0.25': '1/4', '0.375': '3/8', '0.5': '1/2', '0.625': '5/8', '0.75': '3/4' };
+  return (parse(description).attrs.get('diámetro') ?? '').split(' x ').filter(Boolean).sort((a, b) => Number(b) - Number(a)).map((d) => {
+    const whole = Math.trunc(Number(d));
+    const fraction = FRACTIONS[String(Number(d) - whole)];
+    return `${fraction ? [whole || '', fraction].filter(Boolean).join(' ') : d}"`;
+  }).join(' x ');
+}
+
+/** Notas, validez, forma de pago y cuenta, iguales en el PDF y el Excel. */
+export function closingNotes(q: Pick<Quote, 'type' | 'route' | 'paymentTerms'>, config: QuoteConfig): string[] {
+  return [
+    ...(q.route === 'B' ? ['Cotizado sobre el cuadro de cantidades del cliente, sin validación de diseño por parte de Fast Fire.'] : []),
+    ...config.notes[q.type].split('\n'),
+    `Validez de la oferta: ${config.validityDays} días.`,
+    `Forma de pago: ${(q.paymentTerms || config.paymentTerms[q.type]).replace(/\.$/, '')}.`,
+    ...config.company.bank.split('\n'),
+  ].map((l) => l.trim()).filter(Boolean);
+}
 export const isDraft = (q: Pick<Quote, 'status'>): boolean => q.status === 'borrador' || q.status === 'por_aprobar';
 
 export function newLine(l: RequestLine, id: string, catalog: CatalogItem[]): QuoteLine {
@@ -38,12 +67,12 @@ export function newLine(l: RequestLine, id: string, catalog: CatalogItem[]): Quo
   if (!description) throw new QuoteError('Hay un ítem sin descripción');
   const quantity = Number.isFinite(l.quantity) && l.quantity > 0 ? l.quantity : 0;
   const m = matchLine({ description, quantity, unit: String(l.unit ?? '').trim() }, catalog);
-  return { ...m.line, id, status: m.status, score: m.score, itemCode: m.item?.code ?? null, item: null, priceRequest: null };
+  return { ...m.line, chapter: String(l.chapter ?? '').trim(), id, status: m.status, score: m.score, itemCode: m.item?.code ?? null, item: null, priceRequest: null };
 }
 
 export function matchOf(l: QuoteLine, catalog: CatalogItem[]): Match {
   return {
-    line: { description: l.description, quantity: l.quantity, unit: l.unit }, status: l.status, score: l.score, candidates: [],
+    line: { description: l.description, quantity: l.quantity, unit: l.unit, chapter: l.chapter ?? '' }, status: l.status, score: l.score, candidates: [],
     item: l.item ?? catalog.find((i) => i.code === l.itemCode) ?? null,
   };
 }
@@ -70,18 +99,18 @@ export function removeLine(q: Quote, lineId: string): Quote {
   return next(q, { lines: q.lines.filter((l) => l.id !== lineId) });
 }
 
-export function setQuantity(q: Quote, lineId: string, quantity: number, unit: string): Quote {
+export function setQuantity(q: Quote, lineId: string, quantity: number, unit: string, chapter?: string): Quote {
   if (!(Number.isFinite(quantity) && quantity > 0 && quantity < 1e11)) throw new QuoteError('La cantidad debe ser mayor que 0');
-  return changeLine(q, lineId, (l) => ({ ...l, quantity, unit: String(unit ?? '').trim() }));
+  return changeLine(q, lineId, (l) => ({ ...l, quantity, unit: String(unit ?? '').trim(), chapter: chapter === undefined ? l.chapter : String(chapter).trim() }));
 }
 
 export const confirmItem = (q: Quote, lineId: string, code: string): Quote =>
   changeLine(q, lineId, (l) => ({ ...l, itemCode: code, status: 'confirmado' }));
 
-export function setTerms(q: Quote, t: { discount: number; paymentTerms: string; requestedBy: Quote['requestedBy'] }): Quote {
+export function setTerms(q: Quote, t: { discount: number; paymentTerms: string; project: string; city: string; scope: string; requestedBy: Quote['requestedBy'] }): Quote {
   draft(q);
   if (!(t.discount >= 0 && t.discount < 1)) throw new QuoteError('El descuento debe estar entre 0 y 100');
-  return next(q, { discount: t.discount, paymentTerms: String(t.paymentTerms ?? '').trim(), requestedBy: t.requestedBy });
+  return next(q, { discount: t.discount, paymentTerms: String(t.paymentTerms ?? '').trim(), project: String(t.project ?? '').trim(), city: String(t.city ?? '').trim(), scope: String(t.scope ?? '').trim(), requestedBy: t.requestedBy });
 }
 
 export const canApprove = (q: Pick<Quote, 'requestedBy' | 'discount'>, user: QuoteUser): boolean =>
@@ -125,7 +154,7 @@ export function changeStatus(
 export function newVersion(q: Quote, id: string, version: number, user: QuoteUser, now: number): Quote {
   if (isDraft(q)) throw new QuoteError('Esta versión aún no se ha aprobado: puedes cambiarla directamente');
   return {
-    ...q, id, version, rev: 1, status: 'borrador', createdBy: { key: user.key, name: user.name }, createdAt: now,
+    ...q, id, version, number: quoteNumber(q.consecutive, version, now), rev: 1, status: 'borrador', createdBy: { key: user.key, name: user.name }, createdAt: now,
     approvedAt: null, approvedBy: null, sentAt: null, reviewNote: null, lostReason: null, config: null, taskKey: null, followups: [],
     history: [{ status: 'borrador', by: user.name, at: now }], lines: q.lines.map((l) => ({ ...l, item: null, priceRequest: null })),
   };

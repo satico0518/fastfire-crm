@@ -18,14 +18,17 @@ export async function readSheet(data: Buffer, filename: string): Promise<ReadReq
     const titles = rows[header.row]!.map((c) => str(c).toLowerCase());
     const better = titles.findIndex((t) => /^(descripci|producto|detalle|actividad|art|material)/.test(t));
     const di = better >= 0 ? better : header.index.description!;
+    let chapter = '';
     rows.slice(header.row + 1).forEach((row, i) => {
       const description = str(row[di]);
       const raw = str(row[header.index.quantity!]);
       if (!description || /^(sub)?total\b/i.test(description)) return;
-      if (!raw) { out.doubts.push(`${name}, fila ${header.row + i + 2}: "${description}" no tiene cantidad y no se incluyó (¿es un título?)`); return; }
+      const unit = str(header.index.unit === undefined ? null : row[header.index.unit]);
+      if (!raw && !unit) chapter = description;
+      if (!raw) { out.doubts.push(`${name}, fila ${header.row + i + 2}: "${description}" no tiene cantidad y ${unit ? 'no se incluyó' : 'se tomó como título de capítulo'}`); return; }
       const n = parseNumber(row[header.index.quantity!]);
       if (!(n > 0)) out.doubts.push(`No pude leer la cantidad "${raw}" de "${description}"`);
-      out.lines.push({ description, quantity: n > 0 ? n : 0, unit: str(header.index.unit === undefined ? null : row[header.index.unit]) });
+      out.lines.push({ description, quantity: n > 0 ? n : 0, unit, ...(chapter ? { chapter } : {}) });
     });
   }
   if (!out.lines.length) throw new Error('No encontré ítems: el archivo necesita una columna de descripción y otra de cantidad');

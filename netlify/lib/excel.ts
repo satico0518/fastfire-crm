@@ -1,93 +1,131 @@
 import ExcelJS from 'exceljs';
 import { CONFIG, ISSUE_TEXT, issues, totals } from '../../src/utils/quotes/pricing';
+import { bogotaDate, byChapter, closingNotes, diameter } from '../../src/utils/quotes/quote';
 import type { Match, QuoteConfig, QuoteRequest } from '../../src/interfaces/Quote';
 
 export interface QuoteMeta {
   number: string;
-  version: number;
   date: Date;
   config?: QuoteConfig;
   /** true solo cuando una persona aprobó la cotización en el CRM. */
   approved?: boolean;
 }
 
-const pct = (x: number): number => Math.round(x * 10_000) / 100;
+const GREY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } } as const;
+const EDGE = { style: 'thin' } as const;
+const BOX = { top: EDGE, left: EDGE, bottom: EDGE, right: EDGE };
 
-/**
- * Plantilla provisional: reemplazar por las dos plantillas reales de Fast Fire.
- * Los totales son fórmulas, nunca valores digitados.
- */
+/** Plantilla GN FO 03 de la empresa. Los totales son fórmulas, nunca valores digitados. */
 export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta): ExcelJS.Workbook {
   if (!matches.length) throw new Error('La solicitud no tiene ítems');
   const config = meta.config ?? CONFIG;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Cotización', { pageSetup: { fitToPage: true, fitToHeight: 0, orientation: 'landscape' } });
-  ws.columns = [6, 14, 58, 8, 10, 26, 18].map((width) => ({ width }));
+  const ws = wb.addWorksheet('Cotización', { pageSetup: { paperSize: 1 as never, fitToPage: true, fitToHeight: 0, orientation: 'portrait' } });
+  ws.columns = [8, 56, 20, 11, 11, 19, 24].map((width) => ({ width }));
 
   // Una cotización aprobada ya pasó la revisión: sus precios no vencen después.
-  const problems = matches.map((m) => (meta.approved ? [] : issues(m, meta.date, config)));
-  const pending = problems.some((p) => p.length > 0);
-  if (!meta.approved) ws.addRow([pending ? 'BORRADOR: HAY ÍTEMS POR REVISAR, NO ENVIAR' : 'BORRADOR: PENDIENTE DE APROBACIÓN']).font = { bold: true, color: { argb: 'FFB03A2E' } };
-  ws.addRow([`Cotización ${meta.number} v${meta.version}`]).font = { bold: true, size: 14 };
-  ws.addRow([`Cliente: ${req.customer}`]);
-  const contact = [req.contact, req.email, req.phone].filter(Boolean).join(' · ');
-  if (contact) ws.addRow([`Contacto: ${contact}`]);
-  ws.addRow([`Fecha: ${meta.date.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })}`]);
-  ws.addRow([]);
-  ws.addRow(['#', 'Código', 'Descripción', 'Und', 'Cant.', 'Vr. unitario', 'Vr. total']).font = { bold: true };
+  const problems = new Map(matches.map((m) => [m, meta.approved ? [] : issues(m, meta.date, config)]));
+  const pending = [...problems.values()].some((p) => p.length > 0);
+  /** Fila de lado a lado, con el texto a la izquierda. */
+  const wide = (text: string, bold = false) => {
+    const row = ws.addRow([text]);
+    ws.mergeCells(row.number, 1, row.number, 7);
+    row.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+    row.height = 15 * Math.max(1, Math.ceil(text.length / 125));
+    row.font = { bold };
+    return row;
+  };
+  if (!meta.approved) wide(pending ? 'BORRADOR: HAY ÍTEMS POR REVISAR, NO ENVIAR' : 'BORRADOR: PENDIENTE DE APROBACIÓN', true).font = { bold: true, color: { argb: 'FFB03A2E' } };
+  const [company = 'Fast Fire de Colombia', nit = ''] = config.company.header.split('\n');
+  ws.addRow([company || 'Fast Fire de Colombia', '', '', '', '', '', 'Código: GN FO 03']).font = { bold: true };
+  ws.addRow([nit, '', '', '', '', '', 'Versión: 01']).font = { bold: true };
+  wide(`Señores: ${req.customer}${req.contact ? ` · ${req.contact}` : ''}`, true);
+  wide(`Proyecto: ${[req.project, req.city].filter(Boolean).join(' · ')}`, true);
+  const day = bogotaDate(meta.date.getTime()).split('-').reverse().join('/');
+  const head = ws.addRow([`FECHA DE ELABORACIÓN DE LA PROPUESTA: ${day}`, '', '', '', '', `COTIZACIÓN N. ${meta.number}`]);
+  ws.mergeCells(head.number, 1, head.number, 5);
+  ws.mergeCells(head.number, 6, head.number, 7);
+  head.font = { bold: true };
+  const table = ws.addRow(['ITEM', 'DESCRIPCIÓN', 'DIAM', 'UNIDAD', 'CANT', 'VR UNITARIO', 'VR TOTAL']);
+  table.font = { bold: true };
+  table.eachCell((c) => { c.fill = GREY; c.border = BOX; c.alignment = { horizontal: 'center' }; });
 
-  const first = ws.rowCount + 1;
-  matches.forEach((m, i) => {
-    const r = ws.rowCount + 1;
-    const price = m.item?.price ?? null;
-    const total = price === null ? 0 : price * m.line.quantity;
-    const row = ws.addRow([
-      i + 1, m.item?.code ?? '', m.item?.description ?? m.line.description, m.item?.unit ?? m.line.unit,
-      m.line.quantity, price, { formula: `E${r}*F${r}`, result: total },
-    ]);
-    if (problems[i]!.length) {
-      row.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }; });
-    }
-  });
-  const last = ws.rowCount;
-
-  const summary = (label: string, formula: string, result: number): string => {
-    const row = ws.addRow(['', '', '', '', '', label, { formula, result }]);
+  const total = (label: string, formula: string, result: number, rate?: number): string => {
+    const row = ws.addRow(['', label, '', '', '', rate ?? '', { formula, result }]);
     row.font = { bold: true };
+    for (let i = 1; i <= 7; i++) row.getCell(i).border = BOX;
+    row.getCell(2).alignment = { horizontal: 'right' };
+    row.getCell(6).numFmt = '0.##%';
+    if (rate === undefined) for (let i = 1; i <= 7; i++) row.getCell(i).fill = GREY;
     return `G${row.number}`;
   };
 
+  const chapters = byChapter(matches.map((m) => ({ chapter: m.line.chapter, match: m })));
+  const named = chapters.some((c) => c.chapter);
+  const sums: string[] = [];
+  chapters.forEach(({ chapter, lines }, i) => {
+    if (named) {
+      const row = ws.addRow([i + 1, chapter || 'OTROS']);
+      row.font = { bold: true };
+      row.getCell(1).alignment = { horizontal: 'center' };
+      for (let k = 1; k <= 7; k++) { row.getCell(k).border = BOX; row.getCell(k).fill = GREY; }
+    }
+    const first = ws.rowCount + 1;
+    let subtotal = 0;
+    lines.forEach(({ match: m }, n) => {
+      const r = ws.rowCount + 1;
+      const price = m.item?.price ?? null;
+      const value = (price ?? 0) * m.line.quantity;
+      subtotal += value;
+      const description = m.item?.description ?? m.line.description;
+      const row = ws.addRow([named ? `${i + 1}.${n + 1}` : n + 1, description, description.length < 80 ? diameter(description) : '', (m.item?.unit ?? m.line.unit).toUpperCase(), m.line.quantity, price, { formula: `E${r}*F${r}`, result: value }]);
+      for (let k = 1; k <= 7; k++) {
+        row.getCell(k).border = BOX;
+        if (problems.get(m)!.length) row.getCell(k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+      }
+      for (const k of [1, 3, 4, 5]) row.getCell(k).alignment = { horizontal: 'center', vertical: 'top' };
+      row.getCell(2).alignment = { wrapText: true, vertical: 'top' };
+      row.getCell(6).numFmt = '[$$-240A] #,##0';
+    });
+    const sum = `SUM(G${first}:G${ws.rowCount})`;
+    sums.push(named ? total(`VALOR CAPÍTULO ${chapter || 'OTROS'}`, sum, subtotal) : sum);
+  });
+
   const t = totals(req, matches, config);
-  let base = summary('Subtotal', `SUM(G${first}:G${last})`, t.subtotal);
+  const obra = req.type === 'obra';
+  let base = total(obra ? 'TOTAL COSTOS DIRECTOS' : 'SUBTOTAL', sums.join('+'), t.subtotal);
   if (req.discount) {
-    const d = summary(`Descuento ${pct(req.discount)}%`, `${base}*${req.discount}`, t.discount);
-    base = summary('Subtotal con descuento', `${base}-${d}`, t.subtotal - t.discount);
+    const d = total('DESCUENTO', `${base}*F${ws.rowCount + 1}`, t.discount, req.discount);
+    base = total('SUBTOTAL CON DESCUENTO', `${base}-${d}`, t.subtotal - t.discount);
   }
-  if (req.type === 'obra') {
-    const { administracion: a, imprevistos: im, utilidad: u } = config.aiu;
-    const ca = summary(`Administración ${pct(a)}%`, `${base}*${a}`, t.administracion);
-    const ci = summary(`Imprevistos ${pct(im)}%`, `${base}*${im}`, t.imprevistos);
-    const cu = summary(`Utilidad ${pct(u)}%`, `${base}*${u}`, t.utilidad);
-    const iva = summary(`IVA ${pct(config.iva)}% sobre utilidad`, `${cu}*${config.iva}`, t.iva);
-    summary('TOTAL', `${base}+${ca}+${ci}+${cu}+${iva}`, t.total);
+  const share = (label: string, of: string, rate: number, result: number) => total(label, `${of}*F${ws.rowCount + 1}`, result, rate);
+  if (obra) {
+    const a = share('ADMINISTRACIÓN', base, config.aiu.administracion, t.administracion);
+    const i = share('IMPREVISTOS', base, config.aiu.imprevistos, t.imprevistos);
+    const u = share('UTILIDAD', base, config.aiu.utilidad, t.utilidad);
+    const iva = share('IVA SOBRE UTILIDAD', u, config.iva, t.iva);
+    total('TOTAL PROPUESTA', [base, a, i, u, iva].join('+'), t.total);
   } else {
-    const iva = summary(`IVA ${pct(config.iva)}%`, `${base}*${config.iva}`, t.iva);
-    summary('TOTAL', `${base}+${iva}`, t.total);
+    const iva = share('IVA', base, config.iva, t.iva);
+    total('TOTAL PROPUESTA', `${base}+${iva}`, t.total);
   }
-  ws.getColumn(6).numFmt = ws.getColumn(7).numFmt = '[$$-240A] #,##0';
-  ws.getColumn(3).alignment = { wrapText: true, vertical: 'top' };
+  ws.getColumn(7).numFmt = '[$$-240A] #,##0';
 
   ws.addRow([]);
-  ws.addRow([`Validez: ${config.validityDays} días. Forma de pago: ${req.paymentTerms || config.paymentTerms}.`]);
-  if (req.route === 'B') {
-    ws.addRow(['Cotizado sobre el cuadro de cantidades del cliente, sin validación de diseño por parte de Fast Fire.']);
+  for (const note of closingNotes(req, config)) wide(`* ${note}`);
+  if (config.company.signer) {
+    ws.addRow([]);
+    ws.addRow([]);
+    wide(config.company.signer, true);
+    if (config.company.signerRole) wide(config.company.signerRole);
   }
   if (pending) {
     const notes = wb.addWorksheet('Pendientes (interno)');
     notes.columns = [6, 50, 50, 60].map((width) => ({ width }));
     notes.addRow(['#', 'Pedido del cliente', 'Producto propuesto', 'Qué falta']).font = { bold: true };
-    problems.forEach((p, i) => {
-      if (p.length) notes.addRow([i + 1, matches[i]!.line.description, matches[i]!.item?.description ?? '', p.map((x) => ISSUE_TEXT[x]).join('; ')]);
+    matches.forEach((m, i) => {
+      const p = problems.get(m)!;
+      if (p.length) notes.addRow([i + 1, m.line.description, m.item?.description ?? '', p.map((x) => ISSUE_TEXT[x]).join('; ')]);
     });
   }
   return wb;

@@ -14,7 +14,7 @@ const theme = createTheme({
   components: { MuiButton: { styleOverrides: { root: { textTransform: "none", fontWeight: 600 } } } },
 });
 
-const TYPES = [["suministro", "Suministro de equipos o materiales"], ["obra", "Obra o instalación"], ["diseno", "Diseño"]];
+const TYPES = [["suministro", "Suministro de equipos o materiales"], ["obra", "Obra o instalación"], ["diseno", "Diseño"], ["mantenimiento", "Mantenimiento"]];
 const EMPTY = { customer: "", taxId: "", contact: "", email: "", phone: "", city: "", type: "", neededBy: "", notes: "", website: "" };
 interface Row { key: number; description: string; quantity: string; unit: string }
 

@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Task } from '../../src/interfaces/Task';
 import type { User } from '../../src/interfaces/User';
-import type { CatalogItem, IntakeFileInfo, PublicRequest, Quote, QuoteConfig, QuoteLine, QuotePerson, QuoteRequest, QuoteSummary, QuoteUser, RequestLine } from '../../src/interfaces/Quote';
+import type { CatalogItem, IntakeFileInfo, PublicRequest, Quote, QuoteConfig, QuoteLine, QuotePerson, QuoteRequest, QuoteSummary, QuoteType, QuoteUser, RequestLine } from '../../src/interfaces/Quote';
 import { INTAKE, type IntakeData } from '../../src/utils/quotes/intake';
 import { learn } from '../../src/utils/quotes/normalizer';
 import { CONFIG } from '../../src/utils/quotes/pricing';
-import { bogotaDate, confirmItem, newLine, newVersion, QuoteError, quoteNumber, summaryOf } from '../../src/utils/quotes/quote';
+import { bogotaDate, confirmItem, newLine, newVersion, QuoteError, quoteNumber, summaryOf, TYPE_TEXT } from '../../src/utils/quotes/quote';
 import { temporaryCode } from './catalog';
 import type { Db } from './db';
 
@@ -22,7 +22,11 @@ const readItem = (v: unknown): CatalogItem => {
   const i = v as CatalogItem;
   return { ...i, unit: i.unit ?? '', price: i.price ?? null, synonyms: list<string>(i.synonyms) };
 };
-const readConfig = (v: unknown): QuoteConfig => ({ ...CONFIG, ...(v as QuoteConfig | null) });
+/** Completa cada grupo, para que un parámetro nuevo tenga valor en configuraciones ya guardadas. */
+const readConfig = (v: unknown): QuoteConfig => {
+  const c = (v ?? {}) as Partial<QuoteConfig>;
+  return { ...CONFIG, ...c, paymentTerms: { ...CONFIG.paymentTerms, ...c.paymentTerms }, scope: { ...CONFIG.scope, ...c.scope }, notes: { ...CONFIG.notes, ...c.notes }, company: { ...CONFIG.company, ...c.company } };
+};
 function readQuote(v: unknown): Quote {
   const q = v as Quote;
   return {
@@ -45,7 +49,7 @@ const readSummary = (v: unknown): QuoteSummary => {
 const fullName = (u: User): string => [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email;
 const isQuoter = (u: User): boolean => u.isActive && list<string>(u.permissions).some((p) => p === 'QUOTES' || p === 'ADMIN');
 
-const taskName = (q: Quote): string => `Cotización ${q.number}${q.version > 1 ? ` v${q.version}` : ''} · ${q.customer}`;
+const taskName = (q: Quote): string => `Cotización ${q.number} · ${q.customer}`;
 const withChange = (t: Task, user: QuoteUser, at: number, field: 'name' | 'status', oldValue: string, newValue: string): Task['history'] =>
   [{ action: 'UPDATED' as const, modifierUserId: user.key, modifiedDate: at, changes: [{ field, oldValue, newValue }] }, ...list<Task['history'][number]>(t.history)].slice(0, 20);
 const readRequest = (v: unknown): PublicRequest => {
@@ -98,13 +102,16 @@ export class Store {
     if (rates.some((x) => typeof x !== 'number' || !(x >= 0 && x <= 1))) throw new QuoteError('Los porcentajes deben estar entre 0 y 100');
     if (![c.maxPriceAgeDays, c.validityDays].every((x) => Number.isInteger(x) && x > 0)) throw new QuoteError('Los días deben ser números enteros mayores que 0');
     if (!Number.isInteger(c.aiMonthlyLimit) || c.aiMonthlyLimit < 0 || c.aiMonthlyLimit > 5000) throw new QuoteError('El tope de lecturas con IA debe ser un número entero entre 0 y 5000');
-    const last = Number(c.lastConsecutive?.number ?? 0);
+    const last = Number(c.lastConsecutive ?? 0);
     if (!Number.isInteger(last) || last < 0) throw new QuoteError('El último consecutivo debe ser un número entero');
     const text = (v: unknown) => String(v ?? '').trim();
+    const perType = (v: unknown) => Object.fromEntries(Object.keys(TYPE_TEXT).map((t) => [t, text((v as Record<string, unknown> | undefined)?.[t])])) as Record<QuoteType, string>;
+    const { margin } = await this.config();
     await this.db.update({ [P.config]: {
       iva: c.iva, aiu: { administracion: c.aiu.administracion, imprevistos: c.aiu.imprevistos, utilidad: c.aiu.utilidad },
-      maxPriceAgeDays: c.maxPriceAgeDays, validityDays: c.validityDays, paymentTerms: text(c.paymentTerms), confirmed: c.confirmed === true,
-      directorEmail: text(c.directorEmail), lastConsecutive: { year: this.year(), number: last },
+      maxPriceAgeDays: c.maxPriceAgeDays, validityDays: c.validityDays, paymentTerms: perType(c.paymentTerms), scope: perType(c.scope), notes: perType(c.notes), margin,
+      company: { header: text(c.company?.header), footer: text(c.company?.footer), bank: text(c.company?.bank), signer: text(c.company?.signer), signerRole: text(c.company?.signerRole) }, confirmed: c.confirmed === true,
+      directorEmail: text(c.directorEmail), lastConsecutive: last,
       taskWorkgroupKey: text(c.taskWorkgroupKey), taskOwnerKey: text(c.taskOwnerKey), aiMonthlyLimit: c.aiMonthlyLimit, publicRequests: c.publicRequests === true,
     } satisfies QuoteConfig });
   }
@@ -191,7 +198,7 @@ export class Store {
   }
 
   /** Agrega o actualiza. No borra productos ausentes ni reemplaza un precio por un vacío. */
-  async loadCatalog(items: CatalogItem[]): Promise<void> {
+  async loadCatalog(items: CatalogItem[], margin?: number): Promise<void> {
     const current = new Map((await this.catalog()).map((i) => [i.code, i]));
     const values: Record<string, unknown> = {};
     for (const i of items) {
@@ -207,6 +214,7 @@ export class Store {
         values[`${P.prices}/${k}/${this.db.newKey(`${P.prices}/${k}`)}`] = clean({ price: i.price, date: i.priceDate ?? null, supplier: i.supplier ?? null, at: this.now() });
       }
     }
+    if (margin !== undefined) values[`${P.config}/margin`] = margin;
     await this.db.update(values);
   }
 
@@ -261,19 +269,17 @@ export class Store {
     const customer = String(req?.customer ?? '').trim();
     if (!customer) throw new QuoteError('Falta el nombre del cliente');
     if (!req.lines?.length) throw new QuoteError('La solicitud no tiene ítems');
-    if (!['obra', 'diseno', 'suministro'].includes(req.type) || !['A', 'B'].includes(req.route)) throw new QuoteError('Falta el tipo de cotización o la ruta');
+    if (!Object.keys(TYPE_TEXT).includes(req.type) || !['A', 'B'].includes(req.route)) throw new QuoteError('Falta el tipo de cotización o la ruta');
     const [requester, catalog, config] = await Promise.all([this.person(requestedBy), this.catalog(), this.config()]);
     const lines = req.lines.map((l) => newLine(l, randomUUID(), catalog));
     // Se reserva al final de las validaciones: dos personas no pueden cotizar la misma solicitud.
     const source = requestId ? await this.closeRequest(requestId, 'cotizada', user) : null;
-    const year = this.year();
-    const floor = config.lastConsecutive.year === year ? config.lastConsecutive.number : 0;
-    const consecutive = Number(await this.db.transaction(`${P.counters}/${year}/last`, (n) => Math.max(Number(n ?? 0), floor) + 1));
+    const consecutive = Number(await this.db.transaction(`${P.counters}/last`, (n) => Math.max(Number(n ?? 0), config.lastConsecutive) + 1));
     const now = this.now();
     const text = (v: unknown) => String(v ?? '').trim();
     const q: Quote = {
-      id: this.db.newKey(P.quotes), rev: 1, number: quoteNumber(year, consecutive), year, consecutive, version: 1, status: 'borrador',
-      customer, contact: text(req.contact), email: text(req.email), phone: text(req.phone), type: req.type, route: req.route,
+      id: this.db.newKey(P.quotes), rev: 1, number: quoteNumber(consecutive, 1, now), consecutive, version: 1, status: 'borrador',
+      customer, contact: text(req.contact), email: text(req.email), phone: text(req.phone), city: text(req.city), project: text(req.project), scope: text(req.scope), type: req.type, route: req.route,
       businessLine: text(req.businessLine) || 'PCI', discount: 0, paymentTerms: '', requestedBy: requester, createdBy: { key: user.key, name: user.name },
       createdAt: now, approvedBy: null, approvedAt: null, sentAt: null, reviewNote: null, lostReason: null, taskKey: source?.taskKey ?? null,
       source: source && { id: source.id, number: source.number },
@@ -284,9 +290,10 @@ export class Store {
 
   async version(id: string, user: QuoteUser): Promise<Quote> {
     const q = await this.quote(id);
-    const copy = newVersion(q, this.db.newKey(P.quotes), 0, user, this.now()); // valida antes de gastar un número
-    const version = Number(await this.db.transaction(`${P.counters}/${q.year}/versions/${q.consecutive}`, (n) => Math.max(Number(n ?? 1), q.version) + 1));
-    return this.insert({ ...copy, version }, await this.config(), user);
+    const now = this.now();
+    newVersion(q, '', 0, user, now); // valida antes de gastar un número
+    const version = Number(await this.db.transaction(`${P.counters}/versions/${q.consecutive}`, (n) => Math.max(Number(n ?? 1), q.version) + 1));
+    return this.insert(newVersion(q, this.db.newKey(P.quotes), version, user, now), await this.config(), user);
   }
 
   private async insert(q: Quote, config: QuoteConfig, user: QuoteUser): Promise<Quote> {

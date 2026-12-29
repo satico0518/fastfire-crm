@@ -2,7 +2,7 @@ export interface CatalogItem {
   code: string;
   description: string;
   unit: string;
-  /** COP antes de IVA. null = hay que pedirlo al proveedor. */
+  /** COP, precio de venta unitario. null = hay que pedirlo al proveedor. */
   price: number | null;
   supplier?: string;
   brand?: string;
@@ -14,10 +14,12 @@ export interface RequestLine {
   description: string;
   quantity: number;
   unit: string;
+  /** Capítulo en el que se agrupa, por ejemplo una red. Vacío = sin capítulo. */
+  chapter?: string;
 }
 
-/** Obra lleva AIU; diseño y suministro, solo IVA. */
-export type QuoteType = 'obra' | 'diseno' | 'suministro';
+/** Obra lleva AIU; las demás, solo IVA. */
+export type QuoteType = 'obra' | 'diseno' | 'mantenimiento' | 'suministro';
 /** A: cantidades validadas por Diseño. B: cuadro de cantidades del cliente. */
 export type QuoteRoute = 'A' | 'B';
 
@@ -26,12 +28,17 @@ export interface QuoteRequest {
   contact?: string;
   email?: string;
   phone?: string;
+  city?: string;
+  /** Proyecto o referencia que encabeza la cotización. */
+  project?: string;
+  /** Reemplaza el texto de su tipo que va antes de la tabla. */
+  scope?: string;
   type: QuoteType;
   route: QuoteRoute;
   businessLine?: string;
   /** Descuento sobre el subtotal, de 0 a 1. */
   discount?: number;
-  /** Reemplaza la forma de pago general cuando se negocia otra. */
+  /** Reemplaza la forma de pago de su tipo cuando se negocia otra. */
   paymentTerms?: string;
   lines: RequestLine[];
 }
@@ -52,13 +59,21 @@ export interface QuoteConfig {
   aiu: { administracion: number; imprevistos: number; utilidad: number };
   maxPriceAgeDays: number;
   validityDays: number;
-  paymentTerms: string;
+  paymentTerms: Record<QuoteType, string>;
+  /** Texto que va antes de la tabla: presentación, alcance, documentos a entregar. */
+  scope: Record<QuoteType, string>;
+  /** Notas que cierran cada tipo de cotización. */
+  notes: Record<QuoteType, string>;
+  /** Textos de la empresa. No van en el código porque el repositorio es público. */
+  company: { header: string; footer: string; bank: string; signer: string; signerRole: string };
+  /** Incremento del último listado cargado, de 0 a 1. Sirve para pasar un costo de proveedor a precio de venta. */
+  margin: number;
   /** false mientras nadie de la empresa haya validado los porcentajes. Bloquea la aprobación. */
   confirmed: boolean;
   /** Va en copia del correo al cliente (PROC-COM-001, 5.6). */
   directorEmail: string;
-  /** Último consecutivo usado fuera del CRM, por año. */
-  lastConsecutive: { year: number; number: number };
+  /** Último consecutivo usado fuera del CRM. No se reinicia cada año. */
+  lastConsecutive: number;
   /** Grupo y responsable de la tarea que se crea con cada cotización. */
   taskWorkgroupKey: string;
   taskOwnerKey: string;
@@ -88,8 +103,8 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
   id: string;
   /** Aumenta con cada cambio. */
   rev: number;
+  /** Consecutivo, versión y fecha: 1234-2/31-12-2026. */
   number: string;
-  year: number;
   consecutive: number;
   version: number;
   status: QuoteStatus;
@@ -145,6 +160,9 @@ export interface ReadRequest {
   lines: RequestLine[];
   doubts: string[];
 }
+
+/** Una hoja de cálculo ya leída en el navegador. */
+export interface Sheet { name: string; hidden?: boolean; rows: (string | number | null)[][] }
 
 export interface IntakeFileInfo { name: string; type: string; size: number }
 

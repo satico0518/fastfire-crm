@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import type { CatalogItem, QuoteRequest } from '../../src/interfaces/Quote';
 import { learn, matchLine, parse } from '../../src/utils/quotes/normalizer';
-import { issues } from '../../src/utils/quotes/pricing';
+import { CONFIG, issues, saleFromCost } from '../../src/utils/quotes/pricing';
+import { diameter, quoteNumber } from '../../src/utils/quotes/quote';
 import { buildQuote } from '../lib/excel';
 import { CATALOG } from './sample';
 
@@ -34,15 +35,40 @@ test('marca precio faltante y vencido', () => {
 
 for (const [type, factor] of [['obra', 1 + 0.2 + 0.05 * 0.19], ['suministro', 1.19]] as const) {
   test(`total con fórmulas: ${type}`, () => {
+    const config = { ...CONFIG, aiu: { administracion: 0.1, imprevistos: 0.05, utilidad: 0.05 } };
     const c = load();
     const req: QuoteRequest = { customer: 'X', type, route: 'A', lines: [line(c[0]!.description)] };
-    const ws = buildQuote(req, req.lines.map((l) => matchLine(l, c)), { number: '1', version: 1, date: today }).worksheets[0]!;
+    const ws = buildQuote(req, req.lines.map((l) => matchLine(l, c)), { number: '1', date: today, config }).worksheets[0]!;
     let total: { formula?: string; result?: number } | undefined;
-    ws.eachRow((r) => { if (r.getCell(6).value === 'TOTAL') total = r.getCell(7).value as typeof total; });
+    ws.eachRow((r) => { if (r.getCell(2).value === 'TOTAL PROPUESTA') total = r.getCell(7).value as typeof total; });
     assert.ok(total?.formula);
     assert.ok(Math.abs(total.result! - 56000 * factor) < 0.01);
   });
 }
+
+test('agrupa por capítulo con su valor, y numera como la empresa', () => {
+  const c = load();
+  const lines = [{ ...line(c[0]!.description), chapter: 'RED A' }, { ...line(c[5]!.description), chapter: 'RED B' }, { ...line(c[1]!.description), chapter: 'RED A' }];
+  const ws = buildQuote({ customer: 'X', type: 'diseno', route: 'A', lines }, lines.map((l) => matchLine(l, c)), { number: '1', date: today }).worksheets[0]!;
+  const found: Record<string, unknown> = {};
+  ws.eachRow((r) => { const v = r.getCell(7).value as { result?: number } | null; if (v?.result !== undefined) found[String(r.getCell(2).value)] = v.result; });
+  assert.equal(found['VALOR CAPÍTULO RED A'], 110_000);
+  assert.equal(found['VALOR CAPÍTULO RED B'], 2_500_000);
+  assert.equal(found['TOTAL PROPUESTA'], 2_610_000 * 1.19);
+  const at = Date.parse('2027-01-01T03:00:00Z');
+  assert.deepEqual([quoteNumber(500, 1, at), quoteNumber(500, 3, at)], ['500/31-12-2026', '500-3/31-12-2026']);
+  assert.equal(diameter('Tee 2,1/2" x 1"'), '2 1/2" x 1"');
+  assert.equal(saleFromCost(1000, { iva: 0.19, margin: 0.4 }), 1983);
+});
+
+test('entiende las abreviaturas del listado', () => {
+  for (const [asked, listed] of [
+    ['Válvula mariposa ranurada 4"', "VALV MARIPOSA RANU 4''"], ['Codo 90° hierro dúctil ranurado 1 1/2"', "CODO 90º H.D. RANU 1-1/2''"],
+    ['Tee acero carbón roscada 2 1/2"', "TEE A,C, ROS 2,1/2''"], ['Semicodo 45° 3"', "S/CODO 45º 3''"],
+  ] as const) assert.equal(matchLine(line(asked), [cat('A', listed)]).status, 'auto', asked);
+  assert.notEqual(matchLine(line('Codo 45° 2"'), [cat('A', "CODO 90º 2''")]).status, 'auto');
+  assert.equal(parse('Codo 90° 2"').attrs.has('temperatura'), false);
+});
 
 const cat = (code: string, description: string, unit = 'und'): CatalogItem =>
   ({ code, description, unit, price: 1000, priceDate: '2026-12-01', synonyms: [] });

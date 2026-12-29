@@ -9,6 +9,8 @@ const EQUIVALENT: Record<string, string> = {
   sprinkler: 'rociador', splinker: 'rociador',
   colgante: 'pendent', pendiente: 'pendent', montante: 'upright', lateral: 'sidewall',
   tubo: 'tuberia', tub: 'tuberia',
+  // Abreviaturas del listado de la empresa.
+  valv: 'valvula', val: 'valvula', ranu: 'ranurad', ros: 'roscad', rosc: 'roscad', reducida: 'red', reducido: 'red', bush: 'buje', bushing: 'buje',
 };
 
 const DN_INCHES: Record<string, number> = {
@@ -21,9 +23,14 @@ export function normalize(text: string): string {
     .replace(/½/g, ' 1/2').replace(/¼/g, ' 1/4').replace(/¾/g, ' 3/4')
     .replace(/[°º]/g, '°')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[”“″]|''|\bpulgadas?\b|\bpulg?\b\.?/g, '"')
+    .replace(/[”“″¨]|''|´´|``|\bpulgadas?\b|\bpulg?\b\.?/g, '"')
     .replace(/(\d)\s+"/g, '$1"')
+    .replace(/(\d\/\d)\s*(?=k\d)/g, '$1" ')
+    // En el listado 2,1/2" y 2.1/2" son 2 1/2".
+    .replace(/(\d)\s*[.,]\s*(\d+\/\d)/g, '$1 $2')
     .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/\ba[.,]\s?c\b[.,]?/g, ' acero carbon ').replace(/\bh[.,]\s?d\b[.,]?/g, ' hierro ductil ')
+    .replace(/\bs\/\s?codo/g, 'semicodo').replace(/\bul\s*\/\s*fm(?=\d)/g, 'ul/fm ')
     .replace(/[^a-z0-9"°\/\-.= ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -38,7 +45,18 @@ export interface Parsed {
 const inches = (whole: string | undefined, num?: string, den?: string): number =>
   Number(whole ?? 0) + (num ? Number(num) / Number(den) : 0);
 
+/** El listado se compara entero contra cada ítem: sin esto, 100 ítems tardarían varios segundos. */
+const parsed = new Map<string, Parsed>();
 export function parse(text: string): Parsed {
+  const known = parsed.get(text);
+  if (known) return known;
+  if (parsed.size > 10_000) parsed.clear();
+  const p = read(text);
+  parsed.set(text, p);
+  return p;
+}
+
+function read(text: string): Parsed {
   let rest = ` ${normalize(text)} `;
   const found = new Map<string, string[]>();
   const take = (key: string, re: RegExp, value: (m: string[]) => string) => {
@@ -51,6 +69,8 @@ export function parse(text: string): Parsed {
   // 'K5.6 1/2"' no se lea como 6-1/2" ni 'SCH 40 1/2"' como 40-1/2".
   take('cédula', /\b(?:sch|schedule|cedula|ced)[\s.\-=]*(\d+)\b/g, (m) => m[1]!);
   take('factor K', /\bk[\s\-=]*(\d+(?:\.\d+)?)\b/g, (m) => String(Number(m[1])));
+  // 'Codo 90°' es un ángulo, no una temperatura.
+  take('ángulo', /\b(90|45|22\.5|22 1\/2|11\.25)\s*(?:°|grados)(?!\s*[cf]\b)/g, (m) => (m[1] === '22 1/2' ? '22.5' : m[1]!));
   take('temperatura', /(\d+(?:\.\d+)?)\s*(?:°\s*|grados\s*)([cf])?\b/g, (m) =>
     `${Math.round(m[2] === 'f' ? ((Number(m[1]) - 32) * 5) / 9 : Number(m[1]))} °C`);
   take('temperatura', /\b(\d{2,3})\s?([cf])\b/g, (m) =>

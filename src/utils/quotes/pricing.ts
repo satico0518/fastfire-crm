@@ -1,15 +1,22 @@
 import type { Match, QuoteConfig, QuoteRequest, QuoteTotals } from '../../interfaces/Quote';
 
-// SUPUESTOS: se cambian y confirman en la pantalla "Parámetros".
+const INTRO = 'Atendiendo su amable invitación, hacemos entrega de la propuesta técnica y económica.';
+const SERVICE_TERMS = '50 % de anticipo y 50 % contra entrega';
+
+// Valores de arranque: los de la empresa se escriben y confirman en la pantalla "Parámetros".
 export const CONFIG: QuoteConfig = {
   iva: 0.19,
-  aiu: { administracion: 0.1, imprevistos: 0.05, utilidad: 0.05 },
+  aiu: { administracion: 0, imprevistos: 0, utilidad: 0 },
   maxPriceAgeDays: 90,
   validityDays: 30,
-  paymentTerms: '50 % de anticipo, 30 % por avance y saldo contra entrega',
+  paymentTerms: { obra: '50 % de anticipo, 30 % con corte por avance de obra y 20 % contra entrega final', diseno: SERVICE_TERMS, mantenimiento: SERVICE_TERMS, suministro: SERVICE_TERMS },
+  scope: { obra: INTRO, diseno: INTRO, mantenimiento: INTRO, suministro: INTRO },
+  notes: { obra: '', diseno: '', mantenimiento: '', suministro: '' },
+  company: { header: '', footer: '', bank: '', signer: '', signerRole: '' },
+  margin: 0,
   confirmed: false,
   directorEmail: '',
-  lastConsecutive: { year: 0, number: 0 },
+  lastConsecutive: 0,
   taskWorkgroupKey: '',
   taskOwnerKey: '',
   aiMonthlyLimit: 100,
@@ -61,6 +68,10 @@ export function issues(m: Match, today: Date, config: QuoteConfig = CONFIG): Iss
   if (!Number.isFinite(m.line.quantity) || m.line.quantity <= 0) out.push('cantidad_invalida');
   return out;
 }
+
+/** Precio de venta a partir de un costo antes de IVA, con la regla del listado. */
+export const saleFromCost = (cost: number, config: Pick<QuoteConfig, 'iva' | 'margin'>): number =>
+  Math.round((cost * (1 + config.iva)) / (1 - config.margin));
 
 export function totals(req: Pick<QuoteRequest, 'type' | 'discount'>, matches: Match[], config: QuoteConfig): QuoteTotals {
   const subtotal = matches.reduce((s, m) => s + (m.item?.price ?? 0) * m.line.quantity, 0);

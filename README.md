@@ -132,7 +132,12 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 1. En Netlify, define las variables del bloque de cotizaciones de `.env.example`. `VITE_FIREBASE_DATABASE_URL` y `VITE_FIREBASE_PROJECT_ID` deben estar disponibles también para las funciones.
 2. En las reglas de Firebase, niega la lectura y escritura del cliente en los nodos `quote*`. Una regla `auth != null` en la raíz los dejaría abiertos, porque las reglas de la raíz se heredan.
 3. Asigna el permiso Cotizaciones a los usuarios.
-4. En Parámetros, confirma AIU e IVA, el último consecutivo y el grupo de las tareas. En Catálogo, carga el listado.
+4. En Parámetros, escribe y confirma AIU e IVA (el AIU arranca en 0), el último consecutivo, el grupo de las tareas, los textos de cada tipo de cotización y los datos de la empresa. Esos datos no van en el código, porque el repositorio es público.
+5. En Catálogo, carga el listado y escribe la fecha de sus precios.
+
+**Listado de precios.** El archivo de la empresa se lee en el navegador (pesa más de lo que recibe una función) y el servidor interpreta las filas en `netlify/lib/catalog.ts`. Se cargan las hojas visibles cuyo título de columna de venta es el incremento; las ocultas y los formatos se informan y no se cargan. Si un producto tiene precio por metro lineal, se cotiza por metro. Los códigos con número de fila se ignoran, porque cambian al ordenar la hoja.
+
+**Formatos.** El Excel sigue la plantilla GN FO 03 y el PDF la carta GN FO 2.1. Los ítems se agrupan por capítulo. El consecutivo es continuo: `1234/31-12-2026` y, desde la segunda versión, `1234-2/31-12-2026`.
 
 **Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
 

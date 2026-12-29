@@ -10,7 +10,7 @@ const Followup = ({ q, onOpen, reload }: { q: FollowupDue; onOpen: (id: string) 
   const [note, setNote] = useState("");
   return (
     <Paper sx={{ p: 2, ...(q.overdue && { borderLeft: "3px solid #ff9f0a" }) }}>
-      <Typography><Link component="button" onClick={() => onOpen(q.id)}>{q.number} v{q.version}</Link> · {q.customer} · {money(q.total)}</Typography>
+      <Typography><Link component="button" onClick={() => onOpen(q.id)}>{q.number}</Link> · {q.customer} · {money(q.total)}</Typography>
       <Typography variant="body2" color={q.overdue ? "warning.main" : "text.secondary"}>{q.overdue ? "Contactar ya, desde el" : "Próximo contacto:"} {shortDate(q.due)}</Typography>
       <Typography variant="body2" color="text.secondary">{[q.contact, q.phone, q.email].filter(Boolean).join(" · ") || "Sin datos de contacto"}</Typography>
       {q.lastFollowup && <Typography variant="body2" color="text.secondary">Último: {shortDate(q.lastFollowup.at)}, {q.lastFollowup.by}: {q.lastFollowup.note}</Typography>}

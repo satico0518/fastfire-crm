@@ -4,7 +4,8 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { QuotesState, QuoteStatus, QuoteView } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { buildEmail, quoteFileName } from "../../utils/quotes/email";
-import { buildPdf, download, EXCEL_TYPE } from "../../utils/quotes/files";
+import { buildPdf, download, EXCEL_TYPE, imageData } from "../../utils/quotes/files";
+import logo from "../../assets/img/Logo.jpg";
 import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
 import { canApprove, NEXT, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
@@ -42,8 +43,8 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
   const { run, notify } = useQuoteAction();
   const [asking, setAsking] = useState<QuoteStatus | null>(null);
   const [note, setNote] = useState("");
-  const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", requestedBy: q.requestedBy.key });
-  const [extra, setExtra] = useState({ description: "", quantity: "", unit: "" });
+  const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", project: q.project ?? "", city: q.city ?? "", scope: q.scope ?? "", requestedBy: q.requestedBy.key });
+  const [extra, setExtra] = useState({ description: "", quantity: "", unit: "", chapter: "" });
 
   const editable = q.status === "borrador";
   const open = q.lines.filter((l) => l.issues.length).length;
@@ -61,18 +62,18 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
   });
 
   const excel = async () => ({ name: `${quoteFileName(q)}.xlsx`, type: EXCEL_TYPE, ...(await QuotesService.excel(q.id)) });
-  const pdf = () => ({ name: `${quoteFileName(q)}.pdf`, type: "application/pdf", base64: buildPdf(q) });
+  const pdf = async () => ({ name: `${quoteFileName(q)}.pdf`, type: "application/pdf", base64: buildPdf(q, await imageData(logo)) });
 
   const copyNotice = () => run(async () => {
     const link = `${window.location.origin}/cotizaciones?id=${q.id}`;
-    await navigator.clipboard.writeText(`Cotización ${q.number} v${q.version} para ${q.customer}: ${money(q.totals.total)}, ${q.lines.length} ítems. ${q.requestedBy.name}, por favor revisar y aprobar: ${link}`);
+    await navigator.clipboard.writeText(`Cotización ${q.number} para ${q.customer}: ${money(q.totals.total)}, ${q.lines.length} ítems. ${q.requestedBy.name}, por favor revisar y aprobar: ${link}`);
     notify("Aviso copiado para WhatsApp");
   });
 
   return (
     <>
       <Paper sx={{ p: 2 }}>
-        <Typography variant="h5" component="h1">{q.number} v{q.version} · {q.customer}</Typography>
+        <Typography variant="h5" component="h1">{q.number} · {q.customer}</Typography>
         <Typography color="text.secondary">{STATUS_TEXT[q.status]} · {TYPE_TEXT[q.type]} · Ruta {q.route} · {q.businessLine}</Typography>
         <Typography color="text.secondary">
           Solicitó: {q.requestedBy.name}{q.approvedBy && q.approvedAt ? ` · Aprobó: ${q.approvedBy}, ${shortDate(q.approvedAt)}` : ""}
@@ -93,9 +94,9 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
               onClick={() => (ASK[s] ? setAsking(s) : change(s))}>{ACTION[s]}</Button>
           ))}
           <Button variant="outlined" onClick={() => run(async () => { const f = await excel(); download(f.name, f.type, f); })}>Excel</Button>
-          <Button variant="outlined" onClick={() => run(async () => { const f = pdf(); download(f.name, f.type, f); })}>PDF</Button>
+          <Button variant="outlined" onClick={() => run(async () => { const f = await pdf(); download(f.name, f.type, f); })}>PDF</Button>
           {(q.status === "aprobada" || q.status === "enviada") && (
-            <Button variant="outlined" onClick={() => run(async () => download(`${quoteFileName(q)}.eml`, "message/rfc822", buildEmail(q, [await excel(), pdf()])))}>Preparar correo</Button>
+            <Button variant="outlined" onClick={() => run(async () => download(`${quoteFileName(q)}.eml`, "message/rfc822", buildEmail(q, [await excel(), await pdf()])))}>Preparar correo</Button>
           )}
           {q.status === "por_aprobar" && <Button variant="outlined" onClick={copyNotice}>Copiar aviso para WhatsApp</Button>}
           {!editable && q.status !== "por_aprobar" && (
@@ -117,7 +118,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
       )}
       {q.lines.map((l) => (
         // La clave cambia con el producto y sus alertas para que los campos muestren lo guardado.
-        <QuoteLineCard key={`${l.id}-${l.item?.code}-${l.item?.price}-${l.quantity}-${l.unit}-${l.issues.length}`} quoteId={q.id} line={l} editable={editable} reload={reload} />
+        <QuoteLineCard key={`${l.id}-${l.item?.code}-${l.item?.price}-${l.quantity}-${l.unit}-${l.issues.length}-${l.chapter}`} quoteId={q.id} line={l} config={q.config} editable={editable} reload={reload} />
       ))}
 
       {editable && (
@@ -127,13 +128,14 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
               e.preventDefault();
               void run(async () => {
                 await QuotesService.addLine(q.id, { ...extra, quantity: parseAmount(extra.quantity) || 0 });
-                setExtra({ description: "", quantity: "", unit: "" });
+                setExtra({ ...extra, description: "", quantity: "", unit: "" });
                 await reload();
               });
             }}>
               <TextField size="small" required label="Agregar ítem" sx={{ flex: "1 1 260px" }} value={extra.description} onChange={(e) => setExtra({ ...extra, description: e.target.value })} />
               <TextField size="small" required label="Cantidad" sx={{ width: 110 }} value={extra.quantity} onChange={(e) => setExtra({ ...extra, quantity: e.target.value })} />
               <TextField size="small" label="Unidad" sx={{ width: 100 }} value={extra.unit} onChange={(e) => setExtra({ ...extra, unit: e.target.value })} />
+              <TextField size="small" label="Capítulo" sx={{ width: 200 }} value={extra.chapter} onChange={(e) => setExtra({ ...extra, chapter: e.target.value })} />
               <Button type="submit" variant="outlined">Agregar</Button>
             </Stack>
           </Paper>
@@ -147,8 +149,11 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
                 notify("Condiciones guardadas");
               });
             }}>
+              <TextField size="small" label="Proyecto o referencia" sx={{ flex: "1 1 320px" }} value={terms.project} onChange={(e) => setTerms({ ...terms, project: e.target.value })} />
+              <TextField size="small" label="Ciudad" sx={{ width: 180 }} value={terms.city} onChange={(e) => setTerms({ ...terms, city: e.target.value })} />
+              <TextField size="small" multiline maxRows={12} label="Presentación y alcance" sx={{ flex: "1 1 100%" }} value={terms.scope} onChange={(e) => setTerms({ ...terms, scope: e.target.value })} helperText="Va antes de la tabla. Vacío: usa el texto general de este tipo" />
               <TextField size="small" label="Descuento (%)" sx={{ width: 160 }} value={terms.discount} onChange={(e) => setTerms({ ...terms, discount: e.target.value })} helperText="Lo aprueba un administrador" />
-              <TextField size="small" label="Forma de pago" sx={{ flex: "1 1 260px" }} value={terms.paymentTerms} onChange={(e) => setTerms({ ...terms, paymentTerms: e.target.value })} helperText="Vacía: usa la general" />
+              <TextField size="small" label="Forma de pago" sx={{ flex: "1 1 260px" }} value={terms.paymentTerms} onChange={(e) => setTerms({ ...terms, paymentTerms: e.target.value })} helperText="Vacía: usa la de este tipo" />
               <TextField size="small" select label="Solicita y aprueba" sx={{ width: 220 }} value={state.users.some((u) => u.key === terms.requestedBy) ? terms.requestedBy : ""} onChange={(e) => setTerms({ ...terms, requestedBy: e.target.value })}>
                 {state.users.map((u) => <MenuItem key={u.key} value={u.key}>{u.name}</MenuItem>)}
               </TextField>
