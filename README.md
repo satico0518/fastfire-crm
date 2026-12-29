@@ -153,6 +153,7 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 > - [ ] Formatos públicos existentes revisados
 > - [ ] Creación de usuarios revisada
 > - [ ] Texto de autorización de datos aprobado por la empresa
+> - [ ] Validación por rol: definir quién sube el listado completo y quién cambia precios (hoy, cualquiera con acceso a Cotizaciones)
 
 **Ambiente de pruebas.** Necesita su propio proyecto de Firebase, porque el CRM escribe directo en la base que indiquen las variables `VITE_FIREBASE_*`:
 
