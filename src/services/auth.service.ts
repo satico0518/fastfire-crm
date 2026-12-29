@@ -145,6 +145,10 @@ export class AuthService {
 
   static async signInAnonymously(): Promise<ServiceResponse & { user?: any }> {
     try {
+      // Quien ya entró al CRM conserva su sesión al abrir un formato público
+      await auth.authStateReady();
+      if (auth.currentUser && !auth.currentUser.isAnonymous) return { result: "OK", user: auth.currentUser };
+
       const response = await signInAnonymously(auth);
       return {
         result: "OK",
