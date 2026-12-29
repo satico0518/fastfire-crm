@@ -21,6 +21,7 @@ declare global {
 
 import { useUiStore } from "./stores/ui/ui.store";
 import { useAuthStore } from "./stores";
+import { watchSession } from "./stores/session";
 
 const PUBLIC_SHELL_HIDDEN_ROUTES = ["/login", "/public-format", "/public-format-results"];
 
@@ -81,6 +82,7 @@ export const Main = () => {
 const rootEl = document.getElementById("root");
 /* istanbul ignore next -- createRoot solo en runtime fuera de Jest */
 if (rootEl) {
+  watchSession();
   createRoot(rootEl).render(
     <StrictMode>
       <Main />

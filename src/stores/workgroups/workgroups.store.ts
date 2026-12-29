@@ -4,6 +4,8 @@ import { devtools, persist } from "zustand/middleware";
 import { onValue, ref } from "firebase/database";
 import { db } from "../../firebase/firebase.config";
 
+let unsubscribe: (() => void) | undefined;
+
 interface WorkgroupState {
   workgroups: Workgroup[] | null;
   hasHydrated: boolean;
@@ -20,7 +22,8 @@ export const useWorkgroupStore = create<WorkgroupState>()(
       loadWorkgroups: async () => {
         try {
           const usersRef = ref(db, "workgroups");
-          onValue(usersRef, (snapshot) => {
+          unsubscribe?.();
+          unsubscribe = onValue(usersRef, (snapshot) => {
             const snapshotValue = snapshot.val();
             const data = snapshotValue
               ? (Object.values(snapshotValue) as Workgroup[])

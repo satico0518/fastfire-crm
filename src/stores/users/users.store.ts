@@ -4,6 +4,8 @@ import { devtools, persist } from "zustand/middleware";
 import { onValue, ref } from "firebase/database";
 import { db } from "../../firebase/firebase.config";
 
+let unsubscribe: (() => void) | undefined;
+
 interface UsersState {
   users: User[] | null;
   hasHydrated: boolean;
@@ -20,8 +22,9 @@ export const useUsersStore = create<UsersState>()(
       loadUsers: async () => {
         try {
           const usersRef = ref(db, "users");
-          onValue(usersRef, (snapshot) => {
-            const data = Object.values(snapshot.val()) as User[] || [];
+          unsubscribe?.();
+          unsubscribe = onValue(usersRef, (snapshot) => {
+            const data = Object.values(snapshot.val() ?? {}) as User[];
     
             if (data) {
               set({users: data});
