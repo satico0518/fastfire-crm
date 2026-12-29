@@ -119,6 +119,55 @@ El proyecto utiliza servicios estáticos para interactuar con Firebase. No hay e
 
 Todos los métodos devuelven `ServiceResponse { result: "OK"|"ERROR", message?, errorMessage? }`.
 
+## Módulo de cotizaciones
+
+Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también entran). El navegador no lee ni escribe estos datos en Firebase: todo pasa por la función `POST /api/quotes` (`netlify/functions/quotes.ts`), que valida la sesión, los permisos, los consecutivos y la aprobación.
+
+- `src/utils/quotes/`: reglas puras (coincidencias, precios, estados, correo, PDF).
+- `netlify/lib/`: acceso a datos, lectura de solicitudes, Excel e IA.
+- Nodos en la base: `quoteConfig`, `quoteCatalog`, `quotePrices`, `quotes`, `quoteIndex`, `quoteCounters`. Las tareas van en `tasks`.
+
+**Puesta en marcha**
+
+1. En Netlify, define las variables del bloque de cotizaciones de `.env.example`. `VITE_FIREBASE_DATABASE_URL` y `VITE_FIREBASE_PROJECT_ID` deben estar disponibles también para las funciones.
+2. En las reglas de Firebase, niega la lectura y escritura del cliente en los nodos `quote*`. Una regla `auth != null` en la raíz los dejaría abiertos, porque las reglas de la raíz se heredan.
+3. Asigna el permiso Cotizaciones a los usuarios.
+4. En Parámetros, escribe y confirma AIU e IVA (el AIU arranca en 0), el último consecutivo, el grupo de las tareas, los textos de cada tipo de cotización y los datos de la empresa. Esos datos no van en el código, porque el repositorio es público.
+5. En Catálogo, carga el listado. La fecha de los precios viene con la de hoy; cámbiala si son de otro día. La fecha escrita en el título de la hoja no se usa.
+
+**Listado de precios.** El archivo de la empresa se lee en el navegador (pesa más de lo que recibe una función) y el servidor interpreta las filas en `netlify/lib/catalog.ts`. Se cargan las hojas visibles cuyo título de columna de venta es el incremento; las ocultas y los formatos se informan y no se cargan. Los precios de este listado ya incluyen IVA (`ivaIncluded`) y no se les suma otra vez; los de un archivo sencillo o escritos a mano, sí, salvo que se marque lo contrario. En obra el IVA va sobre la utilidad. Si un producto tiene precio por metro lineal, se cotiza por metro. Los códigos con número de fila se ignoran, porque cambian al ordenar la hoja.
+
+**Formatos.** El Excel sigue la plantilla GN FO 03 y el PDF la carta GN FO 2.1. Los ítems se agrupan por capítulo. El consecutivo es continuo: `1234/31-12-2026` y, en su primer cambio, `1234-1/31-12-2026`.
+
+**Topes de IA.** El servidor cuenta las lecturas del mes y se detiene en el tope de Parámetros (100 por defecto, 0 la apaga). Cada archivo admite 4 MB y cada lectura 50.000 tokens de entrada y 16.000 de salida. Sin cupo se sigue cotizando desde Excel o texto con un ítem por línea.
+
+**Formulario público de solicitudes.** Está en `/solicitar-cotizacion/` y es una página aparte (`src/publico/`): no carga Firebase, la sesión ni las rutas del CRM, y `aislamiento.test.ts` lo comprueba. Solo envía datos a `POST /api/quote-request`, que devuelve un número de radicado. Las solicitudes llegan a la pestaña Solicitudes y crean una tarea.
+
+- Admite 3 archivos (Excel, CSV, PDF o imagen) y 4 MB en total. Se revisa que el contenido corresponda a la extensión y se guardan en Netlify Blobs, separados por proyecto de Firebase.
+- Topes por día: 20 solicitudes por conexión y 150 en total. No usa la IA: un PDF o una foto solo se lee con IA cuando alguien del equipo lo pide.
+- Se abre o se cierra en Parámetros.
+
+> **Obligatorio antes de publicar en producción o compartir el enlace con clientes:** hacer la revisión de seguridad pendiente. Incluye las reglas de Firebase, los formatos públicos que ya existían y la creación de usuarios nuevos.
+>
+> - [ ] Reglas de Firebase revisadas
+> - [ ] Formatos públicos existentes revisados
+> - [ ] Creación de usuarios revisada
+> - [ ] Texto de autorización de datos aprobado por la empresa
+> - [ ] Validación por rol: definir quién sube el listado completo y quién cambia precios (hoy, cualquiera con acceso a Cotizaciones)
+
+**Ambiente de pruebas.** Necesita su propio proyecto de Firebase, porque el CRM escribe directo en la base que indiquen las variables `VITE_FIREBASE_*`:
+
+1. Crea el proyecto con Authentication (correo y contraseña, y anónimo) y Realtime Database, y pega las reglas de `pruebas/reglas-firebase.json`.
+2. En Netlify, da a las variables `VITE_FIREBASE_*` y `FIREBASE_SERVICE_ACCOUNT` un valor propio para la rama `test` y para las vistas previas. Los valores entran al compilar: vuelve a publicar después de cambiarlos.
+3. Crea usuarios y datos ficticios con `node pruebas/sembrar.mjs <clave.json> <url-de-la-base> <id-del-proyecto>`. Se detiene si la base ya tiene datos.
+4. En Catálogo, carga `pruebas/catalogo-ficticio.csv`.
+
+La función se niega a trabajar si la cuenta de servicio, la base y `VITE_FIREBASE_PROJECT_ID` no son del mismo proyecto.
+
+En local, `npm run dev` no ejecuta las funciones: usa `netlify dev`.
+
+**Pruebas:** `npm test` cubre la interfaz y `npm run test:netlify` el servidor.
+
 ## Instalación
 
 1. Clona el repositorio:

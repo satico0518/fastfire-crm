@@ -7,6 +7,8 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
+      // El formulario público es una página aparte: no carga el código del CRM.
+      input: { main: 'index.html', solicitud: 'solicitar-cotizacion/index.html' },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;

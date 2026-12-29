@@ -48,6 +48,7 @@ export const UserFormComponent = ({ editingUser }: UserFormComponentProps) => {
     FORMATER: false,
     PLANNER: false,
     MANAGER: false,
+    QUOTES: false,
   });
 
   const {
@@ -66,6 +67,7 @@ export const UserFormComponent = ({ editingUser }: UserFormComponentProps) => {
         FORMATER: false,
         PLANNER: false,
         MANAGER: false,
+        QUOTES: false,
         PROVIDER: event.target.checked,
       });
     } else {
@@ -90,6 +92,7 @@ export const UserFormComponent = ({ editingUser }: UserFormComponentProps) => {
         FORMATER: !!editingUser.permissions?.includes("FORMATER"),
         PLANNER: !!editingUser.permissions?.includes("PLANNER"),
         MANAGER: !!editingUser.permissions?.includes("MANAGER"),
+        QUOTES: !!editingUser.permissions?.includes("QUOTES"),
       };
 
       setAccessState((prev) => {
@@ -291,6 +294,20 @@ export const UserFormComponent = ({ editingUser }: UserFormComponentProps) => {
                     />
                   }
                   label="Agenda Planner"
+                  sx={{ color: 'white', '& .MuiFormControlLabel-label': { fontSize: '0.85rem' } }}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={accessState.QUOTES}
+                      onChange={handleAccessChange}
+                      name="QUOTES"
+                      disabled={accessState.PROVIDER}
+                      sx={{ color: 'rgba(255,255,255,0.3)', '&.Mui-checked': { color: '#0a84ff' } }}
+                    />
+                  }
+                  label="Cotizaciones"
                   sx={{ color: 'white', '& .MuiFormControlLabel-label': { fontSize: '0.85rem' } }}
                 />
                 <FormControlLabel

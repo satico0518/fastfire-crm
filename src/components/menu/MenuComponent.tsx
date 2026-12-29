@@ -221,6 +221,20 @@ export const MenuComponent = ({
                 </Tooltip>
               </li>
             )}
+          {(currentUser?.permissions.includes("ADMIN") || currentUser?.permissions.includes("QUOTES")) && (
+            <li>
+              <Tooltip title={isSidebarCollapsed ? "Cotizaciones" : ""} placement="right" arrow>
+                <NavLink
+                  to="/cotizaciones"
+                  onClick={closeOnMobile}
+                  className={({ isActive }) => isActive ? "active" : ""}
+                >
+                  <RequestQuoteOutlinedIcon />
+                  {!isSidebarCollapsed && <span>Cotizaciones</span>}
+                </NavLink>
+              </Tooltip>
+            </li>
+          )}
           {currentUser?.permissions.includes("ADMIN") && (
             <li>
               <Tooltip title={isSidebarCollapsed ? "Admin" : ""} placement="right" arrow>

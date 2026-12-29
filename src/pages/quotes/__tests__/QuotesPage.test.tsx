@@ -1,0 +1,96 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
+import { QuotesPage } from '../QuotesPage';
+import { QuotesService } from '../../../services/quotes.service';
+import { useAuthStore } from '../../../stores';
+import { useUiStore } from '../../../stores/ui/ui.store';
+import { CONFIG, totals } from '../../../utils/quotes/pricing';
+import { Access, User } from '../../../interfaces/User';
+import { QuotesState, QuoteStatus, QuoteSummary, QuoteView } from '../../../interfaces/Quote';
+
+jest.mock('../../../services/quotes.service');
+const service = QuotesService as jest.Mocked<typeof QuotesService>;
+
+const comercial = { key: 'comercial', name: 'Comercial' };
+const quote = (status: QuoteStatus): QuoteView => ({
+  id: 'q1', number: '1/28-12-2026', version: 1, customer: 'Cliente Demo', status, type: 'obra', route: 'B', businessLine: 'PCI', requestedBy: comercial,
+  config: { ...CONFIG, confirmed: true }, discount: 0, doubts: [], followups: [], approvedBy: null, approvedAt: null, reviewNote: null, lostReason: null,
+  totals: totals({ type: 'obra', discount: 0 }, [], CONFIG), lines: [{ id: 'l1', description: 'Codo 2"', quantity: 2, unit: 'und', item: null, candidates: [], issues: [{ code: 'sin_match', text: 'No está en el catálogo' }], differences: [] }],
+} as unknown as QuoteView);
+
+const open = (path: string, permissions: Access[] = ['QUOTES'], key = 'aux') => {
+  useAuthStore.setState({ user: { key, permissions } as User });
+  service.getState.mockResolvedValue({ user: { key, name: key, isAdmin: permissions.includes('ADMIN') }, users: [comercial], config: CONFIG, ai: false, aiUsed: 0, products: 3 } as unknown as QuotesState);
+  render(<MemoryRouter initialEntries={[path]}><QuotesPage /></MemoryRouter>);
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useUiStore.setState({ isLoading: false });
+});
+
+test('sin el permiso no carga nada', () => {
+  open('/cotizaciones', ['TYG']);
+  expect(service.getState).not.toHaveBeenCalled();
+});
+
+test('la lista avisa a quien debe aprobar y abre la cotización', async () => {
+  service.list.mockResolvedValue([{ ...quote('por_aprobar'), createdAt: Date.now(), total: 100, sentAt: null } as unknown as QuoteSummary]);
+  service.get.mockResolvedValue(quote('por_aprobar'));
+  open('/cotizaciones', ['QUOTES'], 'comercial');
+  fireEvent.click(await screen.findByRole('button', { name: /1\/28-12-2026 \(Cliente Demo\)/ }));
+  expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeEnabled();
+});
+
+test('otra persona no puede aprobar', async () => {
+  service.get.mockResolvedValue(quote('por_aprobar'));
+  open('/cotizaciones?id=q1');
+  expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeDisabled();
+  expect(screen.getByText(/La aprueba Comercial/)).toBeInTheDocument();
+});
+
+test('con ítems por resolver no se pide aprobación, y se puede crear el producto', async () => {
+  service.get.mockResolvedValue(quote('borrador'));
+  service.createProduct.mockResolvedValue({});
+  open('/cotizaciones?id=q1');
+  expect(await screen.findByRole('button', { name: 'Pedir aprobación' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Precio de venta (si lo tienes)'), { target: { value: '45.000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
+  await waitFor(() => expect(service.createProduct).toHaveBeenCalledWith('q1', 'l1', expect.objectContaining({ description: 'Codo 2"', price: 45000 })));
+});
+
+test('lee el texto y muestra las dudas; un error se avisa', async () => {
+  open('/cotizaciones?tab=nueva');
+  service.readText.mockRejectedValueOnce(new Error('Pega el texto de la solicitud'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Leer texto' }));
+  await waitFor(() => expect(useUiStore.getState().snackbar).toMatchObject({ severity: 'error', message: 'Pega el texto de la solicitud' }));
+  service.readText.mockResolvedValueOnce({ customer: 'Ana', contact: null, email: null, phone: null, lines: [{ description: 'Tee 4"', quantity: 0, unit: 'und' }], doubts: ['Falta la cantidad'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Leer texto' }));
+  expect(await screen.findByText('Falta la cantidad')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('Tee 4"')).toBeInTheDocument();
+});
+
+test('solo un administrador cambia los parámetros, incluido el tope de IA', async () => {
+  service.saveConfig.mockResolvedValue({});
+  open('/cotizaciones?tab=parametros', ['ADMIN'], 'gerente');
+  fireEvent.change(await screen.findByLabelText('Tope de lecturas con IA al mes'), { target: { value: '40' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(service.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ aiMonthlyLimit: 40, iva: 0.19 })));
+});
+
+test.each([['precios', /No hay precios pendientes/], ['seguimiento', /No hay cotizaciones enviadas/], ['catalogo', /3 producto\(s\)/]])('abre la pestaña %s', async (tab, text) => {
+  service.missingPrices.mockResolvedValue([]);
+  service.followups.mockResolvedValue([]);
+  open(`/cotizaciones?tab=${tab}`);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
+test('explica las reglas de precios con el plazo configurado', async () => {
+  service.list.mockResolvedValue([]);
+  open('/cotizaciones');
+  fireEvent.click(await screen.findByRole('button', { name: 'Cómo se actualizan los precios' }));
+  expect(screen.getByText(new RegExp(`vence a los ${CONFIG.maxPriceAgeDays} días`))).toBeInTheDocument();
+  expect(screen.getByText(/lo cambia un administrador en Parámetros/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ir a Parámetros' })).not.toBeInTheDocument();
+});
