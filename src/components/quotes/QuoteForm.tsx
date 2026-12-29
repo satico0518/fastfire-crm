@@ -136,6 +136,9 @@ export const QuoteForm = ({ state, onCreated, from }: Props & { from?: PublicReq
           </Paper>
           <Paper sx={{ p: 2 }}>
             <Typography variant="h6" component="h2" gutterBottom>Ítems</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              Capítulo es opcional: agrupa los ítems bajo un título con su subtotal, por ejemplo "Red contra incendios" o "Detección". Escribe el mismo en los ítems que van juntos.
+            </Typography>
             <Stack spacing={1.5}>
               {rows.map((r) => (
                 <Stack key={r.key} direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
