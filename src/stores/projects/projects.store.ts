@@ -4,6 +4,8 @@ import { devtools, persist } from "zustand/middleware";
 import { onValue, ref } from "firebase/database";
 import { db } from "../../firebase/firebase.config";
 
+let unsubscribe: (() => void) | undefined;
+
 interface ProjectsState {
   projects: Project[] | null;
   hasHydrated: boolean;
@@ -20,8 +22,9 @@ export const useProjectsStore = create<ProjectsState>()(
       loadProjects: async () => {
         try {
           const projects = ref(db, "projects");
-          onValue(projects, (snapshot) => {
-            const data = Object.values(snapshot.val()) as Project[] | [];
+          unsubscribe?.();
+          unsubscribe = onValue(projects, (snapshot) => {
+            const data = Object.values(snapshot.val() ?? {}) as Project[];
 
             if (data) {
               set({ projects: data });
