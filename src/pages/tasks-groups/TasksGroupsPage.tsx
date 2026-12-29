@@ -33,10 +33,12 @@ export const TasksPage = () => {
     setTabsValue(newValue);
   };
 
+  const isAdmin = user?.permissions?.includes("ADMIN");
+
   const CustomTabPanel = (props: TabPanelProps) => {
     const { children, value, index, ...other } = props;
 
-    if (!user?.permissions?.includes("TYG")) return <UnauthorizedPage />;
+    if (!isAdmin && !user?.permissions?.includes("TYG")) return <UnauthorizedPage />;
 
     return (
       <div
@@ -92,7 +94,7 @@ export const TasksPage = () => {
       </CustomTabPanel>
       <CustomTabPanel value={tabsValue} index={1}>
         <WorksgroupTable />
-        <Button
+        {isAdmin && <Button
           startIcon={<GroupAddOutlinedIcon />}
           title="Crear nuevo grupo de trabajo"
           onClick={() =>
@@ -107,7 +109,7 @@ export const TasksPage = () => {
           sx={{ color: "white", top: "10px" }}
         >
           Nuevo Grupo
-        </Button>
+        </Button>}
       </CustomTabPanel>
       {/* <CustomTabPanel value={tabsValue} index={2}>
         Item Three

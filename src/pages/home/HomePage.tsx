@@ -16,7 +16,7 @@ const quickLinks = [
     icon: '✅',
     route: '/tasks',
     color: '#0a84ff',
-    permission: 'ADMIN',
+    permission: 'TYG',
   },
   {
     title: 'Agenda Mantenimientos',

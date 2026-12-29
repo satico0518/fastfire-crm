@@ -184,7 +184,7 @@ export const MenuComponent = ({
 
       <div className="menu__menu-items">
         <ul>
-          {currentUser?.permissions.includes("ADMIN") && (
+          {(isAdmin || currentUser?.permissions.includes("TYG")) && (
             <li>
               <Tooltip title={isSidebarCollapsed ? "T&G" : ""} placement="right" arrow>
                 <NavLink

@@ -183,6 +183,19 @@ describe("MenuComponent", () => {
     expect(screen.queryByText("Formatos")).not.toBeInTheDocument();
   });
 
+  it("muestra T&G a quien tiene el permiso, sin las opciones de administrador", () => {
+    mockUser = { permissions: ["TYG"], workgroupKeys: [] };
+    renderComponent();
+    expect(screen.getByText("T&G")).toBeInTheDocument();
+    expect(screen.queryByText("Crear Grupo")).not.toBeInTheDocument();
+  });
+
+  it("no muestra T&G sin el permiso", () => {
+    mockUser = { permissions: ["QUOTES"], workgroupKeys: [] };
+    renderComponent();
+    expect(screen.queryByText("T&G")).not.toBeInTheDocument();
+  });
+
   it("abre modal de Nuevo grupo", () => {
     renderComponent();
     const newGroupBtn = screen.getByText("Crear Grupo");

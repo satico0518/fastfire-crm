@@ -7,7 +7,7 @@ export const TasksbyGroupPage = () => {
   if (state && Object.prototype.hasOwnProperty.call(state, "wg")) {
     return (
       <div style={{ width: "100%" }}>
-        <h4>{state?.wg?.name}</h4>
+        <h4>Tareas del grupo: {state?.wg?.name}</h4>
         <TasksTable workgroup={state?.wg} />
       </div>
     );

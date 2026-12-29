@@ -175,7 +175,7 @@ describe("Pages smoke coverage", () => {
   test("TasksbyGroupPage renderiza tabla con grupo", () => {
     mockLocationState = { wg: { key: "wg1", name: "Grupo A" } };
     render(<TasksbyGroupPage />);
-    expect(screen.getByText("Grupo A")).toBeInTheDocument();
+    expect(screen.getByText("Tareas del grupo: Grupo A")).toBeInTheDocument();
     expect(screen.getByText(/Tasks table mock Grupo A/i)).toBeInTheDocument();
   });
 
