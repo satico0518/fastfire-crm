@@ -116,6 +116,8 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
   requestedBy: QuotePerson;
   createdBy: QuotePerson;
   createdAt: number;
+  /** Quien pidió la aprobación: no puede aprobarla, salvo que sea administrador. */
+  submittedBy: QuotePerson | null;
   approvedBy: string | null;
   approvedAt: number | null;
   sentAt: number | null;
@@ -134,7 +136,7 @@ export interface Quote extends Omit<QuoteRequest, 'lines'> {
 
 /** Resumen para las listas: evita descargar todas las cotizaciones. */
 export type QuoteSummary = Pick<Quote,
-  'id' | 'rev' | 'number' | 'version' | 'status' | 'customer' | 'type' | 'route' | 'businessLine' | 'requestedBy' | 'createdAt' | 'sentAt' | 'approvedBy' | 'lostReason'
+  'id' | 'rev' | 'number' | 'version' | 'status' | 'customer' | 'type' | 'route' | 'businessLine' | 'requestedBy' | 'submittedBy' | 'discount' | 'createdAt' | 'sentAt' | 'approvedBy' | 'lostReason'
 > & { contact: string | null; email: string | null; phone: string | null; total: number; lastFollowup: QuoteFollowup | null };
 
 export interface QuoteTotals { subtotal: number; discount: number; administracion: number; imprevistos: number; utilidad: number; iva: number; total: number }

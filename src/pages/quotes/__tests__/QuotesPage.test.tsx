@@ -47,7 +47,21 @@ test('otra persona no puede aprobar', async () => {
   service.get.mockResolvedValue(quote('por_aprobar'));
   open('/cotizaciones?id=q1');
   expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeDisabled();
-  expect(screen.getByText(/La aprueba Comercial/)).toBeInTheDocument();
+  expect(screen.getByText(/La debe aprobar Comercial/)).toBeInTheDocument();
+});
+
+test('quien pidió la aprobación no la aprueba, y se dice quién puede', async () => {
+  service.get.mockResolvedValue({ ...quote('por_aprobar'), submittedBy: comercial });
+  open('/cotizaciones?id=q1', ['QUOTES'], 'comercial');
+  expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeDisabled();
+  expect(screen.getByText(/La debe aprobar un administrador, porque Comercial la solicitó/)).toBeInTheDocument();
+});
+
+test('un administrador ve Aprobar en el borrador, no Pedir aprobación', async () => {
+  service.get.mockResolvedValue(quote('borrador'));
+  open('/cotizaciones?id=q1', ['ADMIN'], 'gerente');
+  expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeDisabled(); // aún hay ítems por resolver
+  expect(screen.queryByRole('button', { name: 'Pedir aprobación' })).not.toBeInTheDocument();
 });
 
 test('con ítems por resolver no se pide aprobación, y se puede crear el producto', async () => {

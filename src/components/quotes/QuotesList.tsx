@@ -5,7 +5,7 @@ import { QuotesState, QuoteSummary } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { download, EXCEL_TYPE } from "../../utils/quotes/files";
 import { money, shortDate } from "../../utils/quotes/format";
-import { STATUS_TEXT } from "../../utils/quotes/quote";
+import { canApprove, STATUS_TEXT } from "../../utils/quotes/quote";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
 const columns: GridColDef<QuoteSummary>[] = [
@@ -26,7 +26,7 @@ export const QuotesList = ({ state, onOpen }: { state: QuotesState; onOpen: (id:
   const { run } = useQuoteAction();
   const { data } = useQuoteData(QuotesService.list);
   const list = data ?? [];
-  const waiting = list.filter((q) => q.status === "por_aprobar" && (state.user.isAdmin || q.requestedBy.key === state.user.key));
+  const waiting = list.filter((q) => q.status === "por_aprobar" && canApprove(q, state.user));
   const hours = averageHours(list);
 
   return (
