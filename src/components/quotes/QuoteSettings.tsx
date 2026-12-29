@@ -64,7 +64,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
           <TextField {...numberField("last", "Último consecutivo usado")} />
           <TextField {...numberField("aiMonthlyLimit", "Tope de lecturas con IA al mes")}
             helperText={state.ai ? `${state.aiUsed} usadas este mes. Con 0 se apaga` : "La IA aún no está conectada"} />
-          <TextField {...field("directorEmail", "Correo del Director Comercial")} type="email" />
+          <TextField {...field("directorEmail", "Correo del Director Comercial")} type="email" sx={{ gridColumn: { sm: "span 2" } }} />
           <TextField {...field("taskWorkgroupKey", "Grupo de las tareas")} value={known(workgroups.map((w) => w.key), f.taskWorkgroupKey)} select helperText="Sin grupo no se crean tareas">
             <MenuItem value="">Ninguno</MenuItem>
             {workgroups.filter((w) => w.isActive).map((w) => <MenuItem key={w.key} value={w.key}>{w.name}</MenuItem>)}
