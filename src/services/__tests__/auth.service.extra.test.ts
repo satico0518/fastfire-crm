@@ -27,8 +27,14 @@ jest.mock('firebase/database', () => ({
   update: jest.fn(),
 }));
 
+const mockAuth: { currentUser: unknown } = { currentUser: null };
 jest.mock('../../firebase/firebase.config', () => ({
-  auth: { app: { options: {} }, signOut: () => mockSignOut(), currentUser: { uid: 'test-uid' } },
+  auth: {
+    app: { options: {} },
+    signOut: () => mockSignOut(),
+    authStateReady: async () => undefined,
+    get currentUser() { return mockAuth.currentUser; },
+  },
   db: {},
 }));
 
@@ -90,6 +96,14 @@ describe('AuthService - ramas no cubiertas', () => {
   });
 
   describe('signInAnonymously (líneas 144-157)', () => {
+    test('quien ya tiene su propia sesión la conserva', async () => {
+      mockAuth.currentUser = { uid: 'empleado', isAnonymous: false };
+      const result = await AuthService.signInAnonymously();
+      mockAuth.currentUser = null;
+      expect(result.user).toEqual({ uid: 'empleado', isAnonymous: false });
+      expect(mockSignInAnonymously).not.toHaveBeenCalled();
+    });
+
     test('debe iniciar sesión anónima exitosamente', async () => {
       const mockAnonUser = { uid: 'anon-uid', isAnonymous: true };
       mockSignInAnonymously.mockResolvedValue({ user: mockAnonUser });
