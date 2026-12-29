@@ -9,7 +9,15 @@ import { TYPE_TEXT } from "../../utils/quotes/quote";
 import { selectZero, trimZeros } from "./numberField";
 import { useQuoteAction } from "./useQuoteAction";
 
-export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChanged: () => Promise<void> }) => {
+type Props = { state: QuotesState; onChanged: () => Promise<void> };
+
+/** Parte otra vez de lo guardado después de cada guardado. Entretanto conserva lo que se haya escrito. */
+export const QuoteSettings = (props: Props) => {
+  const [saves, setSaves] = useState(0);
+  return <SettingsForm key={saves} {...props} onSaved={() => setSaves((n) => n + 1)} />;
+};
+
+const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => void }) => {
   const { run, notify } = useQuoteAction();
   const workgroups = useWorkgroupStore((s) => s.workgroups) ?? [];
   const users = (useUsersStore((s) => s.users) ?? []).filter((u) => u.isActive && !u.permissions?.includes("PROVIDER"));
@@ -37,6 +45,9 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
   const companyField = (name: keyof typeof company, label: string) => ({
     label, size: "small" as const, disabled: !state.user.isAdmin, value: company[name], onChange: (e: { target: { value: string } }) => setCompany({ ...company, [name]: e.target.value }),
   });
+  const now = JSON.stringify([f, texts, company, confirmed, publicRequests]);
+  const [saved] = useState(now);
+  const changed = now !== saved;
   const known = (keys: (string | undefined)[], value: string) => (keys.includes(value) ? value : "");
 
   return (
@@ -49,6 +60,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
           lastConsecutive: Number(f.last), taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
         });
         await onChanged();
+        onSaved();
         notify("Parámetros guardados");
       });
     }}>
@@ -101,7 +113,12 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
           <TextField {...companyField("signerRole", "Cargo de quien firma")} />
         </Box>
       </Paper>
-      {state.user.isAdmin && <Box><Button type="submit" variant="contained">Guardar</Button></Box>}
+      {state.user.isAdmin && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+          <Button type="submit" variant="contained" disabled={!changed}>Guardar</Button>
+          {changed && <Typography variant="body2" color="warning.main">Hay cambios sin guardar</Typography>}
+        </Box>
+      )}
     </Stack>
   );
 };

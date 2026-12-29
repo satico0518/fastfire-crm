@@ -74,7 +74,14 @@ test('lee el texto y muestra las dudas; un error se avisa', async () => {
 test('solo un administrador cambia los parámetros, incluido el tope de IA', async () => {
   service.saveConfig.mockResolvedValue({});
   open('/cotizaciones?tab=parametros', ['ADMIN'], 'gerente');
-  fireEvent.change(await screen.findByLabelText('Tope de lecturas con IA al mes'), { target: { value: '40' } });
+  const limit = await screen.findByLabelText('Tope de lecturas con IA al mes');
+  const save = screen.getByRole('button', { name: 'Guardar' });
+  expect(save).toBeDisabled();
+  fireEvent.change(limit, { target: { value: '40' } });
+  expect(screen.getByText('Hay cambios sin guardar')).toBeInTheDocument();
+  fireEvent.change(limit, { target: { value: '100' } });
+  expect(save).toBeDisabled(); // volvió a lo guardado
+  fireEvent.change(limit, { target: { value: '40' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
   await waitFor(() => expect(service.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ aiMonthlyLimit: 40, iva: 0.19 })));
 });
@@ -104,4 +111,20 @@ test('un número escrito tras el 0 inicial lo reemplaza, y los decimales se resp
     fireEvent.change(field, { target: { value: typed } });
     expect(field).toHaveValue(shown);
   }
+});
+
+test('los parámetros sin guardar se conservan al cambiar de pestaña, y al guardar quedan los valores guardados', async () => {
+  let config = CONFIG;
+  service.saveConfig.mockImplementation(async (c) => { config = c; return {}; });
+  open('/cotizaciones?tab=parametros', ['ADMIN']);
+  service.getState.mockImplementation(async () => ({ user: { key: 'aux', name: 'aux', isAdmin: true }, users: [comercial], config, ai: false, aiUsed: 0, products: 3 }) as unknown as QuotesState);
+  fireEvent.change(await screen.findByLabelText('Administración (%)'), { target: { value: '9' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Catálogo' }));
+  expect(await screen.findByText(/3 producto\(s\)/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Parámetros' }));
+  expect(screen.getByLabelText('Administración (%)')).toHaveValue('9');
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled());
+  expect(config.aiu.administracion).toBe(0.09);
+  expect(screen.getByLabelText('Administración (%)')).toHaveValue('9');
 });
