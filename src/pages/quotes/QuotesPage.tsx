@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Box, createTheme, Tab, Tabs, ThemeProvider } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 import { MissingPrices } from "../../components/quotes/MissingPrices";
@@ -37,6 +38,9 @@ const Quotes = () => {
   const id = params.get("id");
   const request = params.get("solicitud");
   const tab = TABS.find(([key]) => key === params.get("tab"))?.[0] ?? "lista";
+  const inSettings = tab === "parametros" && !id;
+  const [settingsOpened, setSettingsOpened] = useState(inSettings);
+  if (inSettings && !settingsOpened) setSettingsOpened(true);
   const open = (quoteId: string) => setParams({ id: quoteId });
 
   return (
@@ -54,9 +58,11 @@ const Quotes = () => {
           : tab === "precios" ? <MissingPrices onOpen={open} />
           : tab === "seguimiento" ? <QuoteFollowups onOpen={open} />
           : tab === "catalogo" ? <QuoteCatalog state={state} onChanged={reload} />
-          : tab === "parametros" ? <QuoteSettings key={JSON.stringify(state.config)} state={state} onChanged={reload} />
+          : tab === "parametros" ? null
           : <QuotesList state={state} onOpen={open} />
       )}
+      {/* Sigue montado al cambiar de pestaña, para no perder lo escrito sin guardar. */}
+      {state && settingsOpened && <Box hidden={!inSettings}><QuoteSettings state={state} onChanged={reload} /></Box>}
     </Box>
   );
 };
