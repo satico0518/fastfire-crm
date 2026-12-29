@@ -83,14 +83,14 @@ async function companyList(): Promise<Buffer> {
 test('importa el listado de la empresa con su precio de venta', async () => {
   const r = await load(await companyList(), 'l.xlsx');
   assert.deepEqual(r.items.map((i) => [i.description, i.unit, i.price, i.priceDate]), [
-    ["VALV PRUEBA RANU 2,1/2''", 'und', 1983, '2024-09-01'], ['TUBO PRUEBA SCH 10 4"', 'm', 1983, '2024-09-01'], ['PUNTO DE PRUEBA', 'und', null, undefined],
-    ['SOPORTE PRUEBA 1"', 'und', 5000, '2024-09-01'], ['UNION 1"', 'und', 198, '2024-09-01'], ['UNION 2"', 'und', 198, '2024-09-01'],
+    ["VALV PRUEBA RANU 2,1/2''", 'und', 1983, undefined], ['TUBO PRUEBA SCH 10 4"', 'm', 1983, undefined], ['PUNTO DE PRUEBA', 'und', null, undefined],
+    ['SOPORTE PRUEBA 1"', 'und', 5000, undefined], ['UNION 1"', 'und', 198, undefined], ['UNION 2"', 'und', 198, undefined],
     ['Codos 90º PVC 1½"', 'und', 198, undefined], ['Codos 90º PVC 1½"', 'und', 397, undefined], ['Codos 90º PVC 3" x 2"', 'und', null, undefined]]);
   assert.equal(r.margin, 0.4);
   assert.deepEqual(r.items[0]!.synonyms, ['TEST VALVE 2 1/2"']);
   assert.match(r.items[0]!.code, /^SC-/, 'el código con número de fila no identifica');
   assert.equal(r.items[6]!.code, '2000001');
-  for (const w of [/1 repetidos/, /1 con un precio de venta que no sale/, /1 sin precio: PUNTO/, /mismo nombre que otro/, /Vieja \(oculta\), precios 2020/, /salió del título/, /MAESTRA PVC: sin fecha/]) {
+  for (const w of [/1 repetidos/, /1 con un precio de venta que no sale/, /1 sin precio: PUNTO/, /mismo nombre que otro/, /Vieja \(oculta\), precios 2020/, /Maestra X: sin fecha/, /MAESTRA PVC: sin fecha/]) {
     assert.ok(r.warnings.some((x) => w.test(x)), String(w));
   }
   const dated = await load(await companyList(), 'l.xlsx', '2026-12-01');

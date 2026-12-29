@@ -133,7 +133,7 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 2. En las reglas de Firebase, niega la lectura y escritura del cliente en los nodos `quote*`. Una regla `auth != null` en la raíz los dejaría abiertos, porque las reglas de la raíz se heredan.
 3. Asigna el permiso Cotizaciones a los usuarios.
 4. En Parámetros, escribe y confirma AIU e IVA (el AIU arranca en 0), el último consecutivo, el grupo de las tareas, los textos de cada tipo de cotización y los datos de la empresa. Esos datos no van en el código, porque el repositorio es público.
-5. En Catálogo, carga el listado y escribe la fecha de sus precios.
+5. En Catálogo, carga el listado. La fecha de los precios viene con la de hoy; cámbiala si son de otro día. La fecha escrita en el título de la hoja no se usa.
 
 **Listado de precios.** El archivo de la empresa se lee en el navegador (pesa más de lo que recibe una función) y el servidor interpreta las filas en `netlify/lib/catalog.ts`. Se cargan las hojas visibles cuyo título de columna de venta es el incremento; las ocultas y los formatos se informan y no se cargan. Si un producto tiene precio por metro lineal, se cotiza por metro. Los códigos con número de fila se ignoran, porque cambian al ordenar la hoja.
 

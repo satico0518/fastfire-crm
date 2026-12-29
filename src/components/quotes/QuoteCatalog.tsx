@@ -4,12 +4,13 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { CatalogItem, QuotesState } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { money } from "../../utils/quotes/format";
+import { bogotaDate } from "../../utils/quotes/quote";
 import { useQuoteAction } from "./useQuoteAction";
 
 export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChanged: () => Promise<void> }) => {
   const { run } = useQuoteAction();
   const [query, setQuery] = useState("");
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(() => bogotaDate(Date.now()));
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [result, setResult] = useState<{ loaded: number; warnings: string[] } | null>(null);
   return (
@@ -17,7 +18,7 @@ export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChang
       <Paper sx={{ p: 2 }}>
         <Typography gutterBottom>{state.products} producto(s) en el catálogo de cotizaciones. Es independiente del inventario.</Typography>
         <TextField type="date" size="small" label="Fecha de los precios" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }}
-          helperText="Desde ella se cuenta el vencimiento" sx={{ mr: 2, mb: 1 }} />
+          helperText="Hoy, si el listado está vigente. Desde ella se cuenta el vencimiento" sx={{ mr: 2, mb: 1 }} />
         <Button component="label" variant="contained" startIcon={<UploadFileIcon />}>
           Cargar o actualizar
           <input hidden type="file" accept=".xlsx,.csv" onChange={(e) => {

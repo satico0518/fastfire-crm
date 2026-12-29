@@ -47,7 +47,7 @@ class Notices {
   }
 }
 
-interface PriceSheet { first: number; description: number; base: number; sale: number; margin: number; code: number; size?: number; brand?: number; maker?: number; meter?: number; date?: string }
+interface PriceSheet { first: number; description: number; base: number; sale: number; margin: number; code: number; size?: number; brand?: number; maker?: number; meter?: number }
 
 const follows = (row: Cell[], sale: number, margin: number): boolean =>
   Math.abs((parseNumber(row[sale - 1]) || 0) / (1 - margin) - parseNumber(row[sale])) <= parseNumber(row[sale]) * 0.01;
@@ -77,13 +77,11 @@ function findPriceSheet(rows: Cell[][]): PriceSheet | null {
     const priced = rows.slice(r + offset + 1).filter((x) => typeof x[sale] === 'number' && (x[sale] as number) > 0);
     const formula = priced.filter((x) => follows(x, sale, row[sale] as number));
     if (!priced.length || formula.length < priced.length * 0.8) continue; // otra hoja con porcentajes en los títulos
-    const date = rows.slice(0, r + offset + 1).flat().map((c) => /fecha\s*:?\s*(\d{1,2})\/(\d{2}|\d{4})$/i.exec(str(c))).find(Boolean);
     const size = find(/^medida\b/);
     return {
       first: r + offset + 1, description, sale, margin: row[sale] as number, code: description - 1,
       base: find(/^(precio base|pre)$/) ?? iva - 1, size, brand: find(/^marca\b/), meter: find(/^(mt|metro) lineal\b/, sale + 1),
       ...(titles[description + 1] === '' ? { maker: description + 1 } : {}),
-      ...(date ? { date: `${date[2]!.length === 2 ? `20${date[2]}` : date[2]}-${date[1]!.padStart(2, '0')}-01` } : {}),
     };
   }
   return null;
@@ -113,7 +111,8 @@ export function importCatalog(sheets: Sheet[], date: string, today: string): Cat
 
 function readPriceSheet({ name, rows }: Sheet, c: PriceSheet, listDate: string | undefined, items: Map<string, CatalogItem>, warnings: string[]): void {
   const notices = new Notices();
-  const priceDate = listDate ?? c.date;
+  // La fecha del título de la hoja es la del formato, no la de los precios: no se usa.
+  const priceDate = listDate;
   const text = (row: Cell[], i: number | undefined) => (i === undefined ? '' : str(row[i]).replace(/…|\.{3,}/g, ' ').replace(/\s+/g, ' ').trim());
   // La hoja nombra el material en su título y no en cada producto: sin él, un codo de PVC se confunde con uno de acero.
   const material = /\b(pvc|cobre)\b/i.exec(name)?.[1]?.toUpperCase() ?? '';
@@ -150,7 +149,6 @@ function readPriceSheet({ name, rows }: Sheet, c: PriceSheet, listDate: string |
   }
   warnings.push(`${name}: ${loaded} productos. Precio de venta tomado de la columna del incremento${priceDate ? `, con fecha ${priceDate}` : ''}`);
   if (!priceDate) warnings.push(`${name}: sin fecha de precios, se tratarán como vencidos. Escríbela y vuelve a cargar`);
-  else if (!listDate) warnings.push(`${name}: la fecha ${priceDate} salió del título de la hoja. Si los precios son más recientes, escríbela y vuelve a cargar`);
   warnings.push(...notices.list(name));
 }
 
