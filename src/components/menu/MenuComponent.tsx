@@ -249,7 +249,7 @@ export const MenuComponent = ({
               </Tooltip>
             </li>
           )}
-          {!currentUser?.permissions.includes("PROVIDER") && (
+          {(isAdmin || currentUser?.permissions.includes("FORMATER")) && (
             <li>
               <Tooltip title={isSidebarCollapsed ? "Formatos" : ""} placement="right" arrow>
                 <NavLink

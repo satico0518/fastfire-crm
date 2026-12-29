@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores';
+import { Access } from '../../interfaces/User';
 import heroImg from '../../assets/fire-suppression-hero.png';
 
 const stats = [
@@ -9,14 +10,15 @@ const stats = [
   { label: 'Equipo Técnico', value: 'Grupos', icon: '👷' },
 ];
 
-const quickLinks = [
+/** `access`: los mismos permisos que pide cada página, para no llevar a nadie a "Acceso restringido". */
+const quickLinks: { title: string; description: string; icon: string; route: string; color: string; access: Access[] }[] = [
   {
     title: 'Tareas & Grupos',
     description: 'Gestiona las tareas del equipo y los grupos de trabajo',
     icon: '✅',
     route: '/tasks',
     color: '#0a84ff',
-    permission: 'TYG',
+    access: ['ADMIN', 'TYG'],
   },
   {
     title: 'Agenda Mantenimientos',
@@ -24,7 +26,7 @@ const quickLinks = [
     icon: '📅',
     route: '/agenda-mantenimientos',
     color: '#30d158',
-    permission: 'ADMIN',
+    access: ['ADMIN', 'PLANNER', 'MANAGER'],
   },
   {
     title: 'Comercial / Compras',
@@ -32,7 +34,7 @@ const quickLinks = [
     icon: '🛒',
     route: '/purchasing-manager',
     color: '#ff9f0a',
-    permission: 'PURCHASE',
+    access: ['PURCHASE'],
   },
   {
     title: 'Cotizaciones',
@@ -40,7 +42,7 @@ const quickLinks = [
     icon: '🧾',
     route: '/cotizaciones',
     color: '#ff453a',
-    permission: 'QUOTES',
+    access: ['ADMIN', 'QUOTES'],
   },
   {
     title: 'Formatos',
@@ -48,7 +50,7 @@ const quickLinks = [
     icon: '📄',
     route: '/formats',
     color: '#bf5af2',
-    permission: null,
+    access: ['ADMIN', 'FORMATER'],
   },
 ];
 
@@ -56,15 +58,7 @@ export const HomePage = () => {
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user);
 
-  const hasPermission = (permission: string | null) => {
-    if (!permission) return true;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return currentUser?.permissions?.includes(permission as any) ||
-           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-           currentUser?.permissions?.includes('ADMIN' as any);
-  };
-
-  const visibleLinks = quickLinks.filter((l) => hasPermission(l.permission));
+  const visibleLinks = quickLinks.filter((l) => l.access.some((p) => currentUser?.permissions?.includes(p)));
 
   return (
     <div style={{
