@@ -3,3 +3,7 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
   external_node_modules = ["firebase-admin"]
+
+# Vite 7 exige Node 20.19+ o 22.12+. Las funciones usan la misma versión de la compilación.
+[build.environment]
+  NODE_VERSION = "22"
