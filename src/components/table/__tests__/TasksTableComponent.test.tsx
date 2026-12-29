@@ -528,6 +528,27 @@ describe('TasksTableComponent', () => {
     });
   });
 
+  it('en la vista general, quien no es admin ve las tareas de sus grupos y las propias, no las demás', () => {
+    const { useAuthStore } = require('../../../stores');
+    const { useTasksStore } = require('../../../stores/tasks/tasks.store');
+    useAuthStore.mockImplementation((selector: any) => selector({ user: { key: 'u1', permissions: ['TYG'], workgroupKeys: ['wg1'] } }));
+    const task = (name: string, extra: object) => ({
+      id: name, key: name, name, status: 'TODO', priority: 'LOW', createdDate: 1, workgroupKeys: ['wg2'],
+      ownerKeys: ['user2'], tags: [], dueDate: '', notes: '', history: [], createdByUserKey: 'user2', ...extra,
+    });
+    useTasksStore.mockImplementation((selector: any) => selector({ tasks: [
+      task('De mi grupo', { workgroupKeys: ['wg1'] }),
+      task('Asignada a mí', { ownerKeys: ['u1'] }),
+      task('Creada por mí', { createdByUserKey: 'u1' }),
+      task('Ajena', {}),
+    ] }));
+
+    render(<TasksTableComponent />);
+
+    ['De mi grupo', 'Asignada a mí', 'Creada por mí'].forEach((n) => expect(screen.getAllByText(n).length).toBeGreaterThan(0));
+    expect(screen.queryByText('Ajena')).not.toBeInTheDocument();
+  });
+
   it('ejecuta rama de usuario no admin con workgroup y abre modal de nueva tarea', async () => {
     const { useAuthStore } = require('../../../stores');
     const { useTasksStore } = require('../../../stores/tasks/tasks.store');

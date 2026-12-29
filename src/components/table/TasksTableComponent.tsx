@@ -523,38 +523,26 @@ export default function TasksTable({ workgroup }: TasksTableProps) {
     );
   };
 
-  const getTaskByRole = (): Task[] => {
-    if (workgroup) {
-      return tasks
-        ?.filter((t) => t.workgroupKeys?.some((k) => workgroup.key === k))
-        .filter((t) => {
-          if (showDeletedTasks) return t.status === "DELETED";
-          if (t.status === "DELETED") return false;
-          return showArchivedTasks ? t.status === "ARCHIVED" : t.status !== "ARCHIVED";
-        }) as Task[];
-    }
-
-    if (!currentUser?.permissions.includes("ADMIN"))
-      return getFilteredByTags(
-        tasks
-          ?.filter((t) => currentUser?.workgroupKeys.some((k) => t.workgroupKey === k))
-          .filter((t) => {
-            if (showDeletedTasks) return t.status === "DELETED";
-            if (t.status === "DELETED") return false;
-            return showArchivedTasks ? t.status === "ARCHIVED" : t.status !== "ARCHIVED";
-          }) as Task[]
-      );
-
-    return getFilteredByTags(
-      tasks !== null
-        ? tasks?.filter((t) => {
-          if (showDeletedTasks) return t.status === "DELETED";
-          if (t.status === "DELETED") return false;
-          return showArchivedTasks ? t.status === "ARCHIVED" : t.status !== "ARCHIVED";
-        })
-        : []
+  /** En un grupo, sus tareas. En la vista general, todas para Admin; los demás, las de sus grupos y las propias. */
+  const isVisible = (t: Task): boolean => {
+    if (workgroup) return !!t.workgroupKeys?.some((k) => k === workgroup.key);
+    if (currentUser?.permissions?.includes("ADMIN")) return true;
+    return !!currentUser && (
+      !!t.workgroupKeys?.some((k) => currentUser.workgroupKeys?.includes(k)) ||
+      !!t.ownerKeys?.some((k) => k === currentUser.key) ||
+      t.createdByUserKey === currentUser.key
     );
   };
+
+  const getVisibleTasks = (): Task[] =>
+    (tasks ?? []).filter((t) => {
+      if (!isVisible(t)) return false;
+      if (showDeletedTasks) return t.status === "DELETED";
+      if (t.status === "DELETED") return false;
+      return showArchivedTasks ? t.status === "ARCHIVED" : t.status !== "ARCHIVED";
+    });
+
+  const getTaskByRole = (): Task[] => getFilteredByTags(getVisibleTasks());
 
   const columns: GridColDef[] = [
     // actions
@@ -1427,11 +1415,7 @@ export default function TasksTable({ workgroup }: TasksTableProps) {
         >
           <MenuList dense sx={{ maxHeight: 300, overflowY: "auto", minWidth: 200 }}>
             {(() => {
-              const baseTasks = (tasks ?? []).filter(t => {
-                if (showDeletedTasks) return t.status === "DELETED";
-                if (t.status === "DELETED") return false;
-                return showArchivedTasks ? t.status === "ARCHIVED" : t.status !== "ARCHIVED";
-              });
+              const baseTasks = getVisibleTasks();
               const tagCountMap = new Map<string, number>();
               baseTasks.forEach(t => {
                 t.tags?.forEach(tag => {

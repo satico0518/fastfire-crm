@@ -140,6 +140,19 @@ describe('TasksGroupsPage (TasksPage)', () => {
     });
   });
 
+  test('un administrador entra aunque no tenga marcado Tareas y Grupos', () => {
+    mockAuthState.user = { key: 'a1', permissions: ['ADMIN'] };
+    renderPage();
+    expect(screen.getByTestId('tasks-table')).toBeInTheDocument();
+  });
+
+  test('sin ser administrador ve sus grupos, pero no crea nuevos', () => {
+    mockAuthState.user = { key: 'u1', permissions: ['TYG'] };
+    renderPage({ goTo: 'wg' });
+    expect(screen.getByTestId('workgroups-table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Nuevo Grupo/i })).not.toBeInTheDocument();
+  });
+
   // ── Sin permisos TYG ─────────────────────────────────────────────────────
   describe('sin permisos TYG', () => {
     test('debe mostrar UnauthorizedPage si el usuario no tiene permiso TYG', () => {

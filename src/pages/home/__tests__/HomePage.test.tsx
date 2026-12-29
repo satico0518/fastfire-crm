@@ -116,10 +116,10 @@ describe('HomePage', () => {
       expect(screen.getByText('Formatos')).toBeInTheDocument();
     });
 
-    test('usuario TYG solo debe ver Formatos (sin permiso específico)', () => {
+    test('usuario TYG ve Tareas & Grupos y Formatos', () => {
       mockUser = { ...mockUser, permissions: ['TYG'] };
       renderPage();
-      expect(screen.queryByText('Tareas & Grupos')).not.toBeInTheDocument();
+      expect(screen.getByText('Tareas & Grupos')).toBeInTheDocument();
       expect(screen.queryByText('Comercial / Compras')).not.toBeInTheDocument();
       expect(screen.getByText('Formatos')).toBeInTheDocument();
     });
