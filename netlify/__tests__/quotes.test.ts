@@ -116,7 +116,7 @@ test('flujo completo según PROC-COM-001', async () => {
   assert.match(mail, /^To: cliente@example\.com\r$/m);
   assert.match(mail, /^Cc: director@example\.com\r$/m);
 
-  same(await status('aux', 'enviada'), { taskClosed: true });
+  same(await status('aux', 'enviada'), { taskClosed: true, request: null });
   assert.equal((await task()).status, 'DONE');
   assert.equal((await task()).history.length, 2);
 
@@ -173,6 +173,33 @@ test('quien pide la aprobación no aprueba lo suyo; un administrador aprueba el 
   same([q.status, q.approvedBy, q.lines[0]!.item!.price], ['aprobada', 'Gerente', 28000]);
 });
 
+test('eliminar un borrador lo saca de la lista, lo deja en el control y no toca la versión anterior', async () => {
+  const { db, ok, fails, config, load } = setup();
+  await load();
+  await config();
+  const { id } = await ok<{ id: string }>('aux', 'create', { request: { ...REQUEST, lines: [LINES[0]] }, requestedBy: 'comercial' });
+  await ok('aux', 'setStatus', { id, status: 'por_aprobar' });
+  await fails('aux', 'setStatus', { id, status: 'descartada' }, /no puede pasar/);
+  await ok('comercial', 'setStatus', { id, status: 'aprobada' });
+  await fails('gerente', 'setStatus', { id, status: 'descartada' }, /no puede pasar/);
+  await ok('aux', 'setStatus', { id, status: 'enviada' });
+  const before = await db.get(`quotes/${id}`);
+
+  const { id: copy } = await ok<{ id: string }>('aux', 'newVersion', { id });
+  const { taskKey } = await ok<QuoteView>('aux', 'get', { id: copy });
+  same(await ok('aux', 'setStatus', { id: copy, status: 'descartada' }), { taskClosed: null, request: null });
+  same((await db.get(`tasks/${taskKey}`) as { status: string }).status, 'DONE');
+  same(await db.get(`quotes/${id}`), before);
+  same((await ok<{ id: string }[]>('aux', 'list')).map((q) => q.id), [id]);
+  assert.equal((await ok<unknown[]>('aux', 'followups')).length, 1);
+  await fails('aux', 'addLine', { id: copy, description: 'Tee', quantity: 1, unit: 'und' }, /ya no es un borrador/);
+  await fails('aux', 'newVersion', { id: copy }, /no se ha aprobado/);
+
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(Buffer.from((await ok<{ base64: string }>('aux', 'control', { year: 2026 })).base64, 'base64') as never);
+  assert.match(String(book.worksheets[0]!.getRow(3).getCell(13).value), /Borrador eliminado por Aux 1 el 2026-12-28/);
+});
+
 test('sin grupo configurado no crea tarea, y borrar la tarea no impide enviar', async () => {
   const { db, ok, config, load } = setup();
   await load();
@@ -185,7 +212,7 @@ test('sin grupo configurado no crea tarea, y borrar la tarea no impide enviar', 
   await db.update({ tasks: null });
   await ok('aux', 'setStatus', { id, status: 'por_aprobar' });
   await ok('comercial', 'setStatus', { id, status: 'aprobada' });
-  same(await ok('aux', 'setStatus', { id, status: 'enviada' }), { taskClosed: false });
+  same(await ok('aux', 'setStatus', { id, status: 'enviada' }), { taskClosed: false, request: null });
   same(await db.get('tasks') ?? {}, {}, 'no la vuelve a crear');
 });
 

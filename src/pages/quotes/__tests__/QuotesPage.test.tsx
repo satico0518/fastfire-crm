@@ -155,3 +155,29 @@ test.each([
   if (!expired) fireEvent.click(await screen.findByRole('button', { name: 'Cambiar' }));
   expect(await screen.findByText(text)).toBeInTheDocument();
 });
+
+test('eliminar un borrador pide confirmación y vuelve a la lista', async () => {
+  service.get.mockResolvedValue(quote('borrador'));
+  service.list.mockResolvedValue([]);
+  service.setStatus.mockResolvedValue({ taskClosed: null, request: 'SOL-2026-0001' });
+  open('/cotizaciones?id=q1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Eliminar borrador' }));
+  expect(screen.getByText(/su número no se vuelve a usar/)).toBeInTheDocument();
+  expect(service.setStatus).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Eliminar borrador' }));
+  await waitFor(() => expect(service.setStatus).toHaveBeenCalledWith('q1', 'descartada'));
+  expect(await screen.findByText('Aún no hay cotizaciones enviadas.')).toBeInTheDocument();
+});
+
+test('una versión corregida se explica y se confirma antes de crearla', async () => {
+  service.get.mockResolvedValue(quote('enviada'));
+  service.newVersion.mockResolvedValue({ id: 'q2' });
+  open('/cotizaciones?id=q1');
+  expect(await screen.findByRole('button', { name: 'Crear versión corregida' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Eliminar borrador' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear versión corregida' }));
+  expect(screen.getByText(/La 1\/28-12-2026 no cambia/)).toBeInTheDocument();
+  expect(service.newVersion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear versión' }));
+  await waitFor(() => expect(service.newVersion).toHaveBeenCalledWith('q1'));
+});

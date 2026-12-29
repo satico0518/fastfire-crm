@@ -67,6 +67,23 @@ test('la solicitud crea radicado y tarea, y se convierte en cotización con esa 
   assert.equal((await staff<PublicRequest[]>('inbox')).data.length, 0);
 });
 
+test('eliminar el borrador devuelve la solicitud a la bandeja con su misma tarea', async () => {
+  const { db, post, staff } = setup();
+  await post(FORM);
+  const [r] = (await staff<PublicRequest[]>('inbox')).data;
+  const request = { customer: 'Constructora Demo', type: 'suministro', route: 'B', lines: r!.lines };
+  const create = async () => (await staff<{ id: string }>('create', { request, requestedBy: 'aux', doubts: [], requestId: r!.id })).data.id;
+  const id = await create();
+  assert.equal((await staff<PublicRequest[]>('inbox')).data.length, 0);
+  assert.equal((await staff<{ request: string }>('setStatus', { id, status: 'descartada' })).data.request, 'SOL-2026-0001');
+  const task = async () => await db.get(`tasks/${r!.taskKey}`) as { name: string; status: string };
+  assert.deepEqual([(await task()).name, (await task()).status], ['Solicitud SOL-2026-0001 · Constructora Demo', 'TODO']);
+  assert.equal((await staff<PublicRequest[]>('inbox')).data[0]!.taskKey, r!.taskKey);
+  const again = (await staff<QuoteView>('get', { id: await create() })).data;
+  assert.equal(again.taskKey, r!.taskKey);
+  assert.match(again.number, /^2\//, 'no reutiliza el consecutivo');
+});
+
 test('un reintento no duplica y descartar cierra la tarea', async () => {
   const { db, post, staff } = setup();
   assert.equal((await post(FORM)).data.number, (await post(FORM)).data.number);

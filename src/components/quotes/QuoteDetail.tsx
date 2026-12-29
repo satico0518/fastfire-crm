@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { QuotesState, QuoteStatus, QuoteView } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
@@ -7,14 +7,14 @@ import { buildEmail, quoteFileName } from "../../utils/quotes/email";
 import { buildPdf, download, EXCEL_TYPE, imageData } from "../../utils/quotes/files";
 import logo from "../../assets/img/Logo.jpg";
 import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
-import { approverText, canApprove, nextFor, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
+import { approverText, canApprove, isDraft, nextFor, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
 import { QuoteLineCard } from "./QuoteLineCard";
 import { selectZero, trimZeros } from "./numberField";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
 const ACTION: Record<QuoteStatus, string> = {
-  por_aprobar: "Pedir aprobación", borrador: "Pedir ajustes", aprobada: "Aprobar", enviada: "Marcar como enviada", negociacion: "En negociación", ganada: "Ganada", perdida: "Perdida",
+  por_aprobar: "Pedir aprobación", borrador: "Pedir ajustes", aprobada: "Aprobar", enviada: "Marcar como enviada", negociacion: "En negociación", ganada: "Ganada", perdida: "Perdida", descartada: "Eliminar borrador",
 };
 const ASK: Partial<Record<QuoteStatus, string>> = { borrador: "¿Qué se debe ajustar?", perdida: "¿Por qué se perdió?" };
 
@@ -25,7 +25,7 @@ export const QuoteDetail = ({ id, state, onBack, onOpen }: Props) => {
   return (
     <Stack spacing={2}>
       <Button startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ alignSelf: "flex-start" }}>Cotizaciones</Button>
-      {q && <Detail key={q.id} q={q} state={state} reload={reload} onOpen={onOpen} />}
+      {q && <Detail key={q.id} q={q} state={state} reload={reload} onOpen={onOpen} onBack={onBack} />}
     </Stack>
   );
 };
@@ -40,10 +40,11 @@ const Source = ({ id }: { id: string }) => {
   );
 };
 
-const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState; reload: () => Promise<void>; onOpen: (id: string) => void }) => {
+const Detail = ({ q, state, reload, onOpen, onBack }: Omit<Props, "id"> & { q: QuoteView; reload: () => Promise<void> }) => {
   const { run, notify } = useQuoteAction();
   const [asking, setAsking] = useState<QuoteStatus | null>(null);
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState<"version" | "eliminar" | null>(null);
   const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", project: q.project ?? "", city: q.city ?? "", scope: q.scope ?? "", requestedBy: q.requestedBy.key });
   const [extra, setExtra] = useState({ description: "", quantity: "", unit: "", chapter: "" });
 
@@ -61,6 +62,28 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
     else if (status === "enviada") notify(taskClosed ? "Enviada. La tarea del CRM quedó cerrada" : "Enviada. No encontré su tarea para cerrarla", taskClosed ? "success" : "warning");
     else notify(`Estado: ${STATUS_TEXT[status]}`);
   });
+
+  const remove = () => run(async () => {
+    setConfirming(null);
+    const { request } = await QuotesService.setStatus(q.id, "descartada");
+    onBack();
+    notify(request ? `Borrador eliminado. La solicitud ${request} volvió a la pestaña Solicitudes` : "Borrador eliminado");
+  });
+  const newVersion = () => run(async () => {
+    setConfirming(null);
+    onOpen((await QuotesService.newVersion(q.id)).id);
+  });
+  const confirmation = {
+    version: {
+      title: "¿Crear una versión corregida?", action: "Crear versión", run: newVersion,
+      text: `Sirve para cambiar una cotización que ya se aprobó. Se crea un borrador con los mismos ítems y los precios actuales del catálogo, y hay que aprobarlo otra vez. La ${q.number} no cambia.`,
+    },
+    eliminar: {
+      title: "¿Eliminar este borrador?", action: "Eliminar borrador", run: remove,
+      text: `No se puede deshacer. La ${q.number} sale de la lista y su número no se vuelve a usar: queda como eliminada en el control de consecutivos, con tu nombre y la fecha.${
+        q.version > 1 ? " La cotización anterior no cambia." : q.source ? ` La solicitud ${q.source.number} vuelve a la pestaña Solicitudes.` : ""}`,
+    },
+  };
 
   const excel = async () => ({ name: `${quoteFileName(q)}.xlsx`, type: EXCEL_TYPE, ...(await QuotesService.excel(q.id)) });
   const pdf = async () => ({ name: `${quoteFileName(q)}.pdf`, type: "application/pdf", base64: buildPdf(q, await imageData(logo)) });
@@ -90,7 +113,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
           <Typography color="text.secondary" sx={{ mt: 1 }}>La debe aprobar {approverText(q)}.</Typography>
         )}
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2 }}>
-          {nextFor(q, state.user).map((s) => (
+          {nextFor(q, state.user).filter((s) => s !== "descartada").map((s) => (
             <Button key={s} variant={["por_aprobar", "aprobada", "enviada"].includes(s) ? "contained" : "outlined"} disabled={blocked}
               onClick={() => (ASK[s] ? setAsking(s) : change(s))}>{ACTION[s]}</Button>
           ))}
@@ -100,10 +123,19 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
             <Button variant="outlined" onClick={() => run(async () => download(`${quoteFileName(q)}.eml`, "message/rfc822", buildEmail(q, [await excel(), await pdf()])))}>Preparar correo</Button>
           )}
           {q.status === "por_aprobar" && <Button variant="outlined" onClick={copyNotice}>Copiar aviso para WhatsApp</Button>}
-          {!editable && q.status !== "por_aprobar" && (
-            <Button variant="outlined" onClick={() => run(async () => onOpen((await QuotesService.newVersion(q.id)).id))}>Nueva versión</Button>
-          )}
+          {!isDraft(q) && <Button variant="outlined" onClick={() => setConfirming("version")}>Crear versión corregida</Button>}
+          {editable && <Button color="error" onClick={() => setConfirming("eliminar")}>{ACTION.descartada}</Button>}
         </Stack>
+        {confirming && (
+          <Dialog open onClose={() => setConfirming(null)} aria-labelledby="confirmar-titulo">
+            <DialogTitle id="confirmar-titulo">{confirmation[confirming].title}</DialogTitle>
+            <DialogContent><DialogContentText>{confirmation[confirming].text}</DialogContentText></DialogContent>
+            <DialogActions>
+              <Button onClick={() => setConfirming(null)}>Cancelar</Button>
+              <Button variant="contained" color={confirming === "eliminar" ? "error" : "primary"} onClick={confirmation[confirming].run}>{confirmation[confirming].action}</Button>
+            </DialogActions>
+          </Dialog>
+        )}
         {asking && (
           <Stack component="form" direction="row" spacing={1} sx={{ mt: 2 }} onSubmit={(e: React.FormEvent) => { e.preventDefault(); void change(asking, note); }}>
             <TextField size="small" fullWidth required autoFocus label={ASK[asking]} value={note} onChange={(e) => setNote(e.target.value)} />

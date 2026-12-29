@@ -42,7 +42,7 @@ const readSummary = (v: unknown): QuoteSummary => {
   const s = v as QuoteSummary;
   return {
     ...s, discount: s.discount ?? 0, submittedBy: s.submittedBy ?? null, sentAt: s.sentAt ?? null, approvedBy: s.approvedBy ?? null, lostReason: s.lostReason ?? null, lastFollowup: s.lastFollowup ?? null,
-    contact: s.contact ?? null, email: s.email ?? null, phone: s.phone ?? null, total: s.total ?? 0,
+    contact: s.contact ?? null, email: s.email ?? null, phone: s.phone ?? null, total: s.total ?? 0, discarded: s.discarded ?? null,
   };
 };
 
@@ -189,6 +189,25 @@ export class Store {
     const r = readRequest(saved);
     if (status === 'descartada') await this.closeTask(r, user);
     return r;
+  }
+
+  /**
+   * Al eliminar un borrador no se pierde la solicitud de la que salió: vuelve a la pestaña Solicitudes con su tarea.
+   * Si no venía de una, o era una versión nueva, se cierra la tarea que se creó para él.
+   */
+  async release(q: Quote, user: QuoteUser): Promise<{ request: string | null }> {
+    if (!q.source || q.version > 1) {
+      await this.closeTask(q, user);
+      return { request: null };
+    }
+    const saved = await this.db.transaction(`${P.requests}/${q.source.id}`, (current) => {
+      const r = current as PublicRequest | null;
+      return r && clean({ ...r, status: 'nueva', closedBy: null, taskKey: q.taskKey });
+    });
+    if (!saved) return { request: null };
+    await this.db.update({ [`${P.inbox}/${q.source.id}`]: true });
+    if (q.taskKey) await this.renameTask(q.taskKey, `Solicitud ${q.source.number} · ${readRequest(saved).customer}`, user);
+    return { request: q.source.number };
   }
 
   // ---- Catálogo ----
