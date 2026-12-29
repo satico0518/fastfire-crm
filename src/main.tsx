@@ -72,7 +72,7 @@ const MainContent = () => {
 
 export const Main = () => {
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter>
       <MainContent />
     </BrowserRouter>
   );
