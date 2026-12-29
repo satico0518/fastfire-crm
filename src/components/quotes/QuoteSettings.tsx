@@ -6,6 +6,7 @@ import { useUsersStore } from "../../stores/users/users.store";
 import { useWorkgroupStore } from "../../stores/workgroups/workgroups.store";
 import { parsePercent, percentText } from "../../utils/quotes/format";
 import { TYPE_TEXT } from "../../utils/quotes/quote";
+import { selectZero, trimZeros } from "./numberField";
 import { useQuoteAction } from "./useQuoteAction";
 
 export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChanged: () => Promise<void> }) => {
@@ -25,6 +26,9 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
   const [publicRequests, setPublicRequests] = useState(c.publicRequests);
   const field = (name: keyof typeof f, label: string) => ({
     label, size: "small" as const, value: f[name], disabled: !state.user.isAdmin, onChange: (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value }),
+  });
+  const numberField = (name: keyof typeof f, label: string) => ({
+    ...field(name, label), onFocus: selectZero, onChange: (e: { target: { value: string } }) => setF({ ...f, [name]: trimZeros(e.target.value) }),
   });
   const textField = (name: keyof typeof texts, label: string) => ({
     label, size: "small" as const, fullWidth: true, multiline: true, maxRows: 12, disabled: !state.user.isAdmin, value: texts[name][type],
@@ -51,14 +55,14 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
       {!state.user.isAdmin && <Alert severity="info">Solo un administrador puede cambiar los parámetros.</Alert>}
       <Paper sx={{ p: 2 }}>
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-          <TextField {...field("administracion", "Administración (%)")} />
-          <TextField {...field("imprevistos", "Imprevistos (%)")} />
-          <TextField {...field("utilidad", "Utilidad (%)")} />
-          <TextField {...field("iva", "IVA (%)")} />
-          <TextField {...field("maxPriceAgeDays", "Un precio vence a los (días)")} />
-          <TextField {...field("validityDays", "Validez de la cotización (días)")} />
-          <TextField {...field("last", "Último consecutivo usado")} />
-          <TextField {...field("aiMonthlyLimit", "Tope de lecturas con IA al mes")}
+          <TextField {...numberField("administracion", "Administración (%)")} />
+          <TextField {...numberField("imprevistos", "Imprevistos (%)")} />
+          <TextField {...numberField("utilidad", "Utilidad (%)")} />
+          <TextField {...numberField("iva", "IVA (%)")} />
+          <TextField {...numberField("maxPriceAgeDays", "Un precio vence a los (días)")} />
+          <TextField {...numberField("validityDays", "Validez de la cotización (días)")} />
+          <TextField {...numberField("last", "Último consecutivo usado")} />
+          <TextField {...numberField("aiMonthlyLimit", "Tope de lecturas con IA al mes")}
             helperText={state.ai ? `${state.aiUsed} usadas este mes. Con 0 se apaga` : "La IA aún no está conectada"} />
           <TextField {...field("directorEmail", "Correo del Director Comercial")} type="email" />
           <TextField {...field("taskWorkgroupKey", "Grupo de las tareas")} value={known(workgroups.map((w) => w.key), f.taskWorkgroupKey)} select helperText="Sin grupo no se crean tareas">

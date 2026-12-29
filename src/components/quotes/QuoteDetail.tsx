@@ -10,6 +10,7 @@ import { money, parseAmount, parsePercent, percentText, shortDate } from "../../
 import { canApprove, NEXT, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
 import { QuoteLineCard } from "./QuoteLineCard";
+import { selectZero, trimZeros } from "./numberField";
 import { useQuoteAction, useQuoteData } from "./useQuoteAction";
 
 const ACTION: Record<QuoteStatus, string> = {
@@ -152,7 +153,7 @@ const Detail = ({ q, state, reload, onOpen }: { q: QuoteView; state: QuotesState
               <TextField size="small" label="Proyecto o referencia" sx={{ flex: "1 1 320px" }} value={terms.project} onChange={(e) => setTerms({ ...terms, project: e.target.value })} />
               <TextField size="small" label="Ciudad" sx={{ width: 180 }} value={terms.city} onChange={(e) => setTerms({ ...terms, city: e.target.value })} />
               <TextField size="small" multiline maxRows={12} label="Presentación y alcance" sx={{ flex: "1 1 100%" }} value={terms.scope} onChange={(e) => setTerms({ ...terms, scope: e.target.value })} helperText="Va antes de la tabla. Vacío: usa el texto general de este tipo" />
-              <TextField size="small" label="Descuento (%)" sx={{ width: 160 }} value={terms.discount} onChange={(e) => setTerms({ ...terms, discount: e.target.value })} helperText="Lo aprueba un administrador" />
+              <TextField size="small" label="Descuento (%)" sx={{ width: 160 }} value={terms.discount} onFocus={selectZero} onChange={(e) => setTerms({ ...terms, discount: trimZeros(e.target.value) })} helperText="Lo aprueba un administrador" />
               <TextField size="small" label="Forma de pago" sx={{ flex: "1 1 260px" }} value={terms.paymentTerms} onChange={(e) => setTerms({ ...terms, paymentTerms: e.target.value })} helperText="Vacía: usa la de este tipo" />
               <TextField size="small" select label="Solicita y aprueba" sx={{ width: 220 }} value={state.users.some((u) => u.key === terms.requestedBy) ? terms.requestedBy : ""} onChange={(e) => setTerms({ ...terms, requestedBy: e.target.value })}>
                 {state.users.map((u) => <MenuItem key={u.key} value={u.key}>{u.name}</MenuItem>)}

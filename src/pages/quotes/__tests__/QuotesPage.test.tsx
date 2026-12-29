@@ -94,3 +94,14 @@ test('explica las reglas de precios con el plazo configurado', async () => {
   expect(screen.getByText(/lo cambia un administrador en Parámetros/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Ir a Parámetros' })).not.toBeInTheDocument();
 });
+
+test('un número escrito tras el 0 inicial lo reemplaza, y los decimales se respetan', async () => {
+  open('/cotizaciones?tab=parametros', ['ADMIN']);
+  const field = await screen.findByLabelText('Administración (%)') as HTMLInputElement;
+  fireEvent.focus(field);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 1]);
+  for (const [typed, shown] of [['09', '9'], ['0,5', '0,5'], ['0', '0'], ['10', '10'], ['', '']]) {
+    fireEvent.change(field, { target: { value: typed } });
+    expect(field).toHaveValue(shown);
+  }
+});
