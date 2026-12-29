@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Collapse, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Collapse, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import { CatalogItem, QuoteConfig, QuoteLineView } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { amountText, money, parseAmount } from "../../utils/quotes/format";
@@ -27,9 +27,10 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
   const [quantity, setQuantity] = useState(amountText(line.quantity));
   const [unit, setUnit] = useState(line.unit);
   const [chapter, setChapter] = useState(line.chapter ?? "");
+  const [ivaIncluded, setIvaIncluded] = useState(line.item?.ivaIncluded === true);
   const [cost, setCost] = useState("");
   const [price, setPrice] = useState(line.item?.price ? amountText(line.item.price) : "");
-  const [product, setProduct] = useState({ description: line.description, unit: line.unit, code: "", price: "", supplier: "" });
+  const [product, setProduct] = useState({ description: line.description, unit: line.unit, code: "", price: "", supplier: "", ivaIncluded: false });
 
   const suggested = [...new Map([line.item, ...line.candidates].flatMap((i) => (i ? [[i.code, i] as const] : []))).values()];
   const options = found ?? suggested;
@@ -48,7 +49,7 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
       <Typography fontWeight={700}>{line.description}</Typography>
       <Typography variant="body2" color="text.secondary">
         {amountText(line.quantity) || "0"} {line.unit}
-        {line.item && ` · ${line.item.code} ${line.item.description} · ${money(line.item.price)} por ${line.item.unit}`}
+        {line.item && ` · ${line.item.code} ${line.item.description} · ${money(line.item.price)} por ${line.item.unit}${line.item.price === null ? "" : line.item.ivaIncluded ? ", IVA incluido" : ", sin IVA"}`}
       </Typography>
       {line.issues.map((i) => <Typography key={i.code} variant="body2" color="warning.main">{i.text}</Typography>)}
       {line.differences.map((d) => <Typography key={d} variant="body2" color="text.secondary">{d}</Typography>)}
@@ -88,16 +89,20 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
                 <Button type="submit" variant="outlined">Guardar</Button>
               </Stack>
               {line.item ? (
-                <Stack {...row} onSubmit={act(async () => { await QuotesService.setPrice(line.item!.code, positive(price)); return "Precio guardado en el catálogo con fecha de hoy"; })}>
+                <Stack {...row} onSubmit={act(async () => { await QuotesService.setPrice(line.item!.code, positive(price), ivaIncluded); return "Precio guardado en el catálogo con fecha de hoy"; })}>
                   {config.margin > 0 && (
                     <TextField size="small" label="Costo del proveedor, sin IVA" sx={{ width: 240 }} value={cost} onChange={(e) => {
                       setCost(e.target.value);
                       const n = parseAmount(e.target.value);
-                      if (n > 0) setPrice(amountText(saleFromCost(n, config)));
+                      if (n > 0) {
+                        setPrice(amountText(saleFromCost(n, config)));
+                        setIvaIncluded(true); // la fórmula del listado ya suma el IVA
+                      }
                     }} helperText="Calcula la venta como en el listado" />
                   )}
                   <TextField size="small" label="Precio de venta de hoy" sx={{ width: 240 }} value={price} onChange={(e) => setPrice(e.target.value)}
                     helperText={line.item.priceDate ? `El actual es del ${line.item.priceDate}` : undefined} />
+                  <FormControlLabel control={<Checkbox size="small" checked={ivaIncluded} onChange={(e) => setIvaIncluded(e.target.checked)} />} label="Ya incluye IVA" />
                   <Button type="submit" variant="outlined">Guardar precio</Button>
                 </Stack>
               ) : (
@@ -111,6 +116,7 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
                     <TextField size="small" required label="Unidad" sx={{ width: 100 }} value={product.unit} onChange={(e) => setProduct({ ...product, unit: e.target.value })} />
                     <TextField size="small" label="Código (opcional)" sx={{ width: 160 }} value={product.code} onChange={(e) => setProduct({ ...product, code: e.target.value })} />
                     <TextField size="small" label="Precio de venta (si lo tienes)" sx={{ width: 230 }} value={product.price} onChange={(e) => setProduct({ ...product, price: e.target.value })} />
+                    <FormControlLabel control={<Checkbox size="small" checked={product.ivaIncluded} onChange={(e) => setProduct({ ...product, ivaIncluded: e.target.checked })} />} label="Ya incluye IVA" />
                     <TextField size="small" label="Proveedor" sx={{ width: 180 }} value={product.supplier} onChange={(e) => setProduct({ ...product, supplier: e.target.value })} />
                     <Button type="submit" variant="outlined">Crear producto</Button>
                   </Stack>

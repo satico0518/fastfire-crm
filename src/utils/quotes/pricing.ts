@@ -1,4 +1,4 @@
-import type { Match, QuoteConfig, QuoteRequest, QuoteTotals } from '../../interfaces/Quote';
+import type { CatalogItem, Match, QuoteConfig, QuoteRequest, QuoteTotals } from '../../interfaces/Quote';
 
 const INTRO = 'Atendiendo su amable invitación, hacemos entrega de la propuesta técnica y económica.';
 const SERVICE_TERMS = '50 % de anticipo y 50 % contra entrega';
@@ -73,6 +73,9 @@ export function issues(m: Match, today: Date, config: QuoteConfig = CONFIG): Iss
 export const saleFromCost = (cost: number, config: Pick<QuoteConfig, 'iva' | 'margin'>): number =>
   Math.round((cost * (1 + config.iva)) / (1 - config.margin));
 
+/** Si el IVA de la cotización se suma sobre este ítem. En obra va sobre la utilidad y no por ítem. */
+export const addsIva = (item: CatalogItem | null): boolean => !item?.ivaIncluded;
+
 export function totals(req: Pick<QuoteRequest, 'type' | 'discount'>, matches: Match[], config: QuoteConfig): QuoteTotals {
   const subtotal = matches.reduce((s, m) => s + (m.item?.price ?? 0) * m.line.quantity, 0);
   const discount = subtotal * (req.discount ?? 0);
@@ -81,7 +84,8 @@ export function totals(req: Pick<QuoteRequest, 'type' | 'discount'>, matches: Ma
   const administracion = base * aiu.administracion;
   const imprevistos = base * aiu.imprevistos;
   const utilidad = base * aiu.utilidad;
-  // En obra con AIU el IVA se liquida sobre la utilidad.
-  const iva = (req.type === 'obra' ? utilidad : base) * config.iva;
+  // En obra con AIU el IVA se liquida sobre la utilidad. En lo demás, solo sobre los precios que no lo traen.
+  const taxable = matches.reduce((s, m) => s + (addsIva(m.item) ? (m.item?.price ?? 0) * m.line.quantity : 0), 0) * (1 - (req.discount ?? 0));
+  const iva = (req.type === 'obra' ? utilidad : taxable) * config.iva;
   return { subtotal, discount, administracion, imprevistos, utilidad, iva, total: base + administracion + imprevistos + utilidad + iva };
 }

@@ -61,6 +61,37 @@ test('agrupa por capítulo con su valor, y numera como la empresa', () => {
   assert.equal(saleFromCost(1000, { iva: 0.19, margin: 0.4 }), 1983);
 });
 
+test('no suma IVA a los precios que ya lo incluyen', () => {
+  const c = load();
+  c[0]!.ivaIncluded = true; // 28.000
+  const run = (type: QuoteRequest['type'], codes: number[], discount = 0) => {
+    const lines = codes.map((i) => line(c[i]!.description));
+    const ms = lines.map((l) => matchLine(l, c));
+    const ws = buildQuote({ customer: 'X', type, route: 'A', lines, discount }, ms, { number: '1', date: today }).worksheets[0]!;
+    const rows: string[] = [];
+    let total = 0;
+    let formula = '';
+    ws.eachRow((r) => {
+      const label = String(r.getCell(2).value ?? r.getCell(1).value);
+      rows.push(String(r.getCell(1).value), label);
+      const v = r.getCell(7).value as { formula: string; result: number };
+      if (label === 'TOTAL PROPUESTA') total = v.result;
+      if (label.startsWith('IVA')) formula = v.formula;
+    });
+    return { text: rows.join('|'), total, formula };
+  };
+  const all = run('suministro', [0]);
+  assert.equal(all.total, 56_000);
+  assert.match(all.text, /Los precios incluyen IVA/);
+  assert.equal(all.formula, '');
+  const mixed = run('suministro', [0, 5], 0.1);
+  assert.ok(Math.abs(mixed.total - (56_000 + 2_500_000 * 1.19) * 0.9) < 0.01);
+  assert.match(mixed.text, /68°C \(\*\)/);
+  assert.match(mixed.formula, /^\(G\d+\)\*\(1-F\d+\)\*F\d+$/);
+  assert.equal(run('suministro', [5]).total, 2_500_000 * 1.19);
+  assert.equal(run('obra', [0]).total, 56_000, 'en obra manda el AIU');
+});
+
 test('entiende las abreviaturas del listado', () => {
   for (const [asked, listed] of [
     ['Válvula mariposa ranurada 4"', "VALV MARIPOSA RANU 4''"], ['Codo 90° hierro dúctil ranurado 1 1/2"', "CODO 90º H.D. RANU 1-1/2''"],

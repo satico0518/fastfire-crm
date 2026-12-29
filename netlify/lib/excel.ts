@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
-import { CONFIG, ISSUE_TEXT, issues, totals } from '../../src/utils/quotes/pricing';
-import { bogotaDate, byChapter, closingNotes, diameter } from '../../src/utils/quotes/quote';
+import { addsIva, CONFIG, ISSUE_TEXT, issues, totals } from '../../src/utils/quotes/pricing';
+import { bogotaDate, byChapter, closingNotes, diameter, IVA_NOTE, ivaIncluded } from '../../src/utils/quotes/quote';
 import type { Match, QuoteConfig, QuoteRequest } from '../../src/interfaces/Quote';
 
 export interface QuoteMeta {
@@ -63,6 +63,8 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
   const chapters = byChapter(matches.map((m) => ({ chapter: m.line.chapter, match: m })));
   const named = chapters.some((c) => c.chapter);
   const sums: string[] = [];
+  const included = ivaIncluded(req.type, matches.map((m) => m.item));
+  const taxable: string[] = []; // celdas de los ítems a los que se les suma IVA
   chapters.forEach(({ chapter, lines }, i) => {
     if (named) {
       const row = ws.addRow([i + 1, chapter || 'OTROS']);
@@ -77,8 +79,9 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
       const price = m.item?.price ?? null;
       const value = (price ?? 0) * m.line.quantity;
       subtotal += value;
+      if (addsIva(m.item)) taxable.push(`G${r}`);
       const description = m.item?.description ?? m.line.description;
-      const row = ws.addRow([named ? `${i + 1}.${n + 1}` : n + 1, description, description.length < 80 ? diameter(description) : '', (m.item?.unit ?? m.line.unit).toUpperCase(), m.line.quantity, price, { formula: `E${r}*F${r}`, result: value }]);
+      const row = ws.addRow([named ? `${i + 1}.${n + 1}` : n + 1, `${description}${included === 'algunos' && !addsIva(m.item) ? ' (*)' : ''}`, description.length < 80 ? diameter(description) : '', (m.item?.unit ?? m.line.unit).toUpperCase(), m.line.quantity, price, { formula: `E${r}*F${r}`, result: value }]);
       for (let k = 1; k <= 7; k++) {
         row.getCell(k).border = BOX;
         if (problems.get(m)!.length) row.getCell(k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
@@ -93,9 +96,11 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
 
   const t = totals(req, matches, config);
   const obra = req.type === 'obra';
+  let discount = '';
   let base = total(obra ? 'TOTAL COSTOS DIRECTOS' : 'SUBTOTAL', sums.join('+'), t.subtotal);
   if (req.discount) {
     const d = total('DESCUENTO', `${base}*F${ws.rowCount + 1}`, t.discount, req.discount);
+    discount = `*(1-F${ws.rowCount})`;
     base = total('SUBTOTAL CON DESCUENTO', `${base}-${d}`, t.subtotal - t.discount);
   }
   const share = (label: string, of: string, rate: number, result: number) => total(label, `${of}*F${ws.rowCount + 1}`, result, rate);
@@ -105,14 +110,16 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
     const u = share('UTILIDAD', base, config.aiu.utilidad, t.utilidad);
     const iva = share('IVA SOBRE UTILIDAD', u, config.iva, t.iva);
     total('TOTAL PROPUESTA', [base, a, i, u, iva].join('+'), t.total);
+  } else if (included === 'todos') {
+    total('TOTAL PROPUESTA', base, t.total);
   } else {
-    const iva = share('IVA', base, config.iva, t.iva);
+    const iva = included === 'ninguno' ? share('IVA', base, config.iva, t.iva) : share('IVA DE LOS ÍTEMS SIN (*)', `(${taxable.join('+')})${discount}`, config.iva, t.iva);
     total('TOTAL PROPUESTA', `${base}+${iva}`, t.total);
   }
   ws.getColumn(7).numFmt = '[$$-240A] #,##0';
 
   ws.addRow([]);
-  for (const note of closingNotes(req, config)) wide(`* ${note}`);
+  for (const note of [...IVA_NOTE[included], ...closingNotes(req, config)]) wide(`* ${note}`);
   if (config.company.signer) {
     ws.addRow([]);
     ws.addRow([]);

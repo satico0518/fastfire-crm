@@ -70,7 +70,7 @@ export const QuoteSettings = ({ state, onChanged }: { state: QuotesState; onChan
             {users.map((u) => <MenuItem key={u.key} value={u.key}>{u.firstName} {u.lastName}</MenuItem>)}
           </TextField>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra o cantidades, el IVA se calcula sobre la utilidad. En los demás tipos, sobre el subtotal.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra o cantidades, el IVA se calcula sobre la utilidad. En los demás tipos, sobre los ítems cuyo precio no lo incluye. Los del listado de la empresa ya lo incluyen.</Typography>
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={publicRequests} onChange={(e) => setPublicRequests(e.target.checked)} />}
           label="Recibir solicitudes por el formulario público." sx={{ display: "flex" }} />
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}

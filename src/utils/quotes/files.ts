@@ -1,7 +1,8 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { QuoteView } from "../../interfaces/Quote";
-import { byChapter, closingNotes, isDraft } from "./quote";
+import { addsIva } from "./pricing";
+import { byChapter, closingNotes, isDraft, IVA_NOTE, ivaIncluded } from "./quote";
 import { money, percentText } from "./format";
 
 export const EXCEL_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -79,6 +80,7 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
   for (const text of lines(q.scope || q.config.scope[q.type])) write(text);
 
   const t = q.totals;
+  const included = ivaIncluded(q.type, q.lines.map((l) => l.item));
   const obra = q.type === "obra";
   type Row = RowInput;
   const fill: [number, number, number] = [217, 217, 217];
@@ -92,7 +94,7 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
     ...chapters.flatMap(({ chapter, lines: all }, i): Row[] => [
       ...(named ? [[{ content: String(i + 1), styles: { fillColor: fill } }, { content: chapter || "OTROS", colSpan: 5, styles: { fontStyle: "bold", halign: "left", fillColor: fill } }] as Row] : []),
       ...all.map((l, n): Row => [
-        named ? `${i + 1}.${n + 1}` : n + 1, l.item?.description ?? l.description, (l.item?.unit ?? l.unit).toUpperCase(), l.quantity.toLocaleString("es-CO"),
+        named ? `${i + 1}.${n + 1}` : n + 1, `${l.item?.description ?? l.description}${included === "algunos" && !addsIva(l.item) ? " (*)" : ""}`, (l.item?.unit ?? l.unit).toUpperCase(), l.quantity.toLocaleString("es-CO"),
         l.item ? money(l.item.price) : "", money((l.item?.price ?? 0) * l.quantity),
       ]),
       ...(named ? [strong(`VALOR CAPÍTULO ${chapter || "OTROS"}`, all.reduce((s, l) => s + (l.item?.price ?? 0) * l.quantity, 0))] : []),
@@ -102,7 +104,7 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
     ...(obra ? [
       rate("ADMINISTRACIÓN", aiu.administracion, t.administracion), rate("IMPREVISTOS", aiu.imprevistos, t.imprevistos),
       rate("UTILIDAD", aiu.utilidad, t.utilidad), rate("IVA SOBRE UTILIDAD", iva, t.iva),
-    ] : [rate("IVA", iva, t.iva)]),
+    ] : included === "todos" ? [] : [rate(included === "algunos" ? "IVA DE LOS ÍTEMS SIN (*)" : "IVA", iva, t.iva)]),
     strong("TOTAL PROPUESTA", t.total),
   ];
   autoTable(doc, {
@@ -117,7 +119,7 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
     columnStyles: { 0: { cellWidth: 11, halign: "center" }, 2: { cellWidth: 13, halign: "center" }, 3: { cellWidth: 16, halign: "right" }, 4: { cellWidth: 27, halign: "right" }, 5: { cellWidth: 30, halign: "right" } },
   });
   y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 7;
-  for (const note of closingNotes(q, q.config)) write(`* ${note}`, { size: 9, gap: 1 });
+  for (const note of [...IVA_NOTE[included], ...closingNotes(q, q.config)]) write(`* ${note}`, { size: 9, gap: 1 });
   y += 3;
   write("Quedamos atentos a cualquier inquietud.");
   if (company.signer) {

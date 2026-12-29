@@ -129,7 +129,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
       await store.loadCatalog(r.items, r.margin);
       return { loaded: r.items.length, warnings: r.warnings };
     }
-    case 'setPrice': await store.setPrice(String(b.code), Number(b.price), b.supplier, user); return {};
+    case 'setPrice': await store.setPrice(String(b.code), Number(b.price), b.ivaIncluded === true, b.supplier, user); return {};
     case 'read': return read(b, extract, store);
     case 'create': return { id: (await store.create(b.request, String(b.requestedBy ?? ''), b.doubts, user, b.requestId ? String(b.requestId) : undefined)).id };
     case 'inbox': return store.inbox();

@@ -3,7 +3,7 @@ import type {
 } from '../../interfaces/Quote';
 import { differences, matchLine, parse } from './normalizer';
 import { QuoteError } from './error';
-import { ISSUE_TEXT, issues, totals, type Issue } from './pricing';
+import { addsIva, ISSUE_TEXT, issues, totals, type Issue } from './pricing';
 
 /**
  * Reglas de una cotización, sin base de datos ni pantalla. Cada función recibe la
@@ -49,6 +49,13 @@ export function diameter(description: string): string {
     return `${fraction ? [whole || '', fraction].filter(Boolean).join(' ') : d}"`;
   }).join(' x ');
 }
+
+/** Qué ítems llevan IVA incluido. En obra no se distingue: el IVA va sobre la utilidad. */
+export function ivaIncluded(type: Quote['type'], items: (CatalogItem | null)[]): 'todos' | 'algunos' | 'ninguno' {
+  const n = type === 'obra' ? 0 : items.filter((i) => !addsIva(i)).length;
+  return n === 0 ? 'ninguno' : n === items.length ? 'todos' : 'algunos';
+}
+export const IVA_NOTE = { todos: ['Los precios incluyen IVA.'], algunos: ['Los precios marcados con (*) incluyen IVA.'], ninguno: [] as string[] };
 
 /** Notas, validez, forma de pago y cuenta, iguales en el PDF y el Excel. */
 export function closingNotes(q: Pick<Quote, 'type' | 'route' | 'paymentTerms'>, config: QuoteConfig): string[] {

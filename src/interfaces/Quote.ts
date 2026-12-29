@@ -4,6 +4,8 @@ export interface CatalogItem {
   unit: string;
   /** COP, precio de venta unitario. null = hay que pedirlo al proveedor. */
   price: number | null;
+  /** El precio ya trae el IVA, como en el listado de la empresa: no se le suma otra vez. */
+  ivaIncluded?: boolean;
   supplier?: string;
   brand?: string;
   priceDate?: string; // YYYY-MM-DD

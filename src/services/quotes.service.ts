@@ -50,7 +50,7 @@ export class QuotesService {
   static searchCatalog = (query: string) => call<CatalogItem[]>("searchCatalog", { query });
   static importCatalog = async (file: File, date: string) =>
     call<{ loaded: number; warnings: string[] }>("importCatalog", { sheets: await readSheets(await file.arrayBuffer(), file.name), date });
-  static setPrice = (code: string, price: number, supplier?: string) => call("setPrice", { code, price, supplier });
+  static setPrice = (code: string, price: number, ivaIncluded: boolean) => call("setPrice", { code, price, ivaIncluded });
 
   static readText = (text: string) => call<ReadRequest>("read", { text });
   static readFile = async (file: File) => call<ReadRequest>("read", await toBase64(file));
@@ -70,7 +70,7 @@ export class QuotesService {
   static removeLine = (id: string, lineId: string) => call("removeLine", { id, lineId });
   static setQuantity = (id: string, lineId: string, quantity: number, unit: string, chapter: string) => call("setQuantity", { id, lineId, quantity, unit, chapter });
   static confirmItem = (id: string, lineId: string, code: string) => call<{ learned: boolean }>("confirmItem", { id, lineId, code });
-  static createProduct = (id: string, lineId: string, product: { description: string; unit: string; code?: string; price?: number; supplier?: string }) =>
+  static createProduct = (id: string, lineId: string, product: { description: string; unit: string; code?: string; price?: number; ivaIncluded: boolean; supplier?: string }) =>
     call("createProduct", { ...product, id, lineId });
   static setTerms = (id: string, terms: { discount: number; paymentTerms: string; project: string; city: string; scope: string; requestedBy: string }) => call("setTerms", { id, ...terms });
   static setStatus = (id: string, status: QuoteStatus, note?: string) => call<{ taskClosed: boolean | null }>("setStatus", { id, status, note });

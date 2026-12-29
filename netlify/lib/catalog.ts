@@ -59,7 +59,7 @@ const inches = (size: string): string => {
 };
 
 /**
- * Listado de la empresa: el título de la columna de venta es el incremento (un número
+ * Listado de la empresa, con IVA incluido en el precio de venta: el título de la columna de venta es el incremento (un número
  * entre 0,3 y 0,9) y a su izquierda está el costo con IVA. Se ubica por los títulos.
  */
 function findPriceSheet(rows: Cell[][]): PriceSheet | null {
@@ -141,7 +141,7 @@ function readPriceSheet({ name, rows }: Sheet, c: PriceSheet, listDate: string |
     names.add(normalize(description));
     const maker = text(row, c.maker);
     items.set(code, {
-      code, description, price, unit: meter || /^(mt|mts|metros?)\b/i.test(plain) ? 'm' : 'und',
+      code, description, price, ivaIncluded: true, unit: meter || /^(mt|mts|metros?)\b/i.test(plain) ? 'm' : 'und',
       ...(price !== null && priceDate ? { priceDate } : {}), ...(text(row, c.brand) ? { brand: text(row, c.brand) } : {}),
       synonyms: maker && normalize(maker) !== normalize(description) && Number.isNaN(parseNumber(maker)) ? [maker] : [],
     });
@@ -183,7 +183,7 @@ function readSimpleSheet({ name, rows }: Sheet, listDate: string | undefined, it
     const priceDate = rawDate ? isoDate(rawDate) : listDate;
     if (price !== null && !priceDate) warnings.push(`${where}: ${rawDate ? `fecha "${rawDate}" no válida` : 'precio sin fecha'}; se tratará como vencido (${code})`);
     items.set(code, {
-      code, description, unit, price,
+      code, description, unit, price, ivaIncluded: false,
       ...(priceDate ? { priceDate } : {}),
       ...(str(at(row, 'brand')) ? { brand: str(at(row, 'brand')) } : {}),
       ...(str(at(row, 'supplier')) ? { supplier: str(at(row, 'supplier')) } : {}),

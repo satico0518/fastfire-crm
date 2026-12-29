@@ -28,7 +28,7 @@ export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChang
           }} />
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Sirve el listado de precios de la empresa tal como está: se toman las hojas visibles con precio de venta y se avisa cuáles no se cargaron. También un Excel o CSV sencillo con descripción y precio de venta, y si quieres código, marca, unidad, fecha, proveedor y sinónimos.
+          Sirve el listado de precios de la empresa tal como está: se toman las hojas visibles con precio de venta y se avisa cuáles no se cargaron. Esos precios ya incluyen IVA. También un Excel o CSV sencillo con descripción y precio de venta sin IVA, y si quieres código, marca, unidad, fecha, proveedor y sinónimos.
         </Typography>
       </Paper>
       {result && (
@@ -49,7 +49,7 @@ export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChang
               {items.map((i) => (
                 <TableRow key={i.code}>
                   <TableCell>{i.code}</TableCell><TableCell>{i.description}</TableCell><TableCell>{i.brand}</TableCell>
-                  <TableCell>{i.unit}</TableCell><TableCell>{money(i.price)}</TableCell><TableCell>{i.priceDate}</TableCell>
+                  <TableCell>{i.unit}</TableCell><TableCell>{money(i.price)}{i.price !== null && (i.ivaIncluded ? " con IVA" : " sin IVA")}</TableCell><TableCell>{i.priceDate}</TableCell>
                 </TableRow>
               ))}
               {!items.length && <TableRow><TableCell colSpan={6}>Sin resultados</TableCell></TableRow>}

@@ -87,6 +87,7 @@ test('importa el listado de la empresa con su precio de venta', async () => {
     ['SOPORTE PRUEBA 1"', 'und', 5000, undefined], ['UNION 1"', 'und', 198, undefined], ['UNION 2"', 'und', 198, undefined],
     ['Codos 90º PVC 1½"', 'und', 198, undefined], ['Codos 90º PVC 1½"', 'und', 397, undefined], ['Codos 90º PVC 3" x 2"', 'und', null, undefined]]);
   assert.equal(r.margin, 0.4);
+  assert.ok(r.items.every((i) => i.ivaIncluded));
   assert.deepEqual(r.items[0]!.synonyms, ['TEST VALVE 2 1/2"']);
   assert.match(r.items[0]!.code, /^SC-/, 'el código con número de fila no identifica');
   assert.equal(r.items[6]!.code, '2000001');

@@ -207,7 +207,7 @@ export class Store {
       const k = itemKey(i.code);
       const merged: CatalogItem = {
         ...old, ...i, synonyms: [...new Set([...(old?.synonyms ?? []), ...i.synonyms])],
-        ...(!hasPrice && old ? { price: old.price, priceDate: old.priceDate, supplier: old.supplier } : {}),
+        ...(!hasPrice && old ? { price: old.price, priceDate: old.priceDate, supplier: old.supplier, ivaIncluded: old.ivaIncluded } : {}),
       };
       values[`${P.catalog}/${k}`] = clean(merged);
       if (hasPrice && (old?.price !== i.price || old.priceDate !== i.priceDate)) {
@@ -218,15 +218,15 @@ export class Store {
     await this.db.update(values);
   }
 
-  async setPrice(code: string, price: number, supplier: string | undefined, user: QuoteUser): Promise<void> {
+  async setPrice(code: string, price: number, ivaIncluded: boolean, supplier: string | undefined, user: QuoteUser): Promise<void> {
     if (!Number.isFinite(price) || price < 0.01 || price >= 1e12) throw new QuoteError('El precio debe ser mayor que 0');
     const k = itemKey(code);
     if (!(await this.db.get(`${P.catalog}/${k}`))) throw new QuoteError('Ese producto no está en el catálogo');
     const date = bogotaDate(this.now());
     const from = supplier?.trim();
     await this.db.update({
-      [`${P.catalog}/${k}/price`]: price, [`${P.catalog}/${k}/priceDate`]: date, ...(from ? { [`${P.catalog}/${k}/supplier`]: from } : {}),
-      [`${P.prices}/${k}/${this.db.newKey(`${P.prices}/${k}`)}`]: { price, date, supplier: from ?? null, by: user.name, at: this.now() },
+      [`${P.catalog}/${k}/price`]: price, [`${P.catalog}/${k}/priceDate`]: date, [`${P.catalog}/${k}/ivaIncluded`]: ivaIncluded, ...(from ? { [`${P.catalog}/${k}/supplier`]: from } : {}),
+      [`${P.prices}/${k}/${this.db.newKey(`${P.prices}/${k}`)}`]: { price, date, ivaIncluded, supplier: from ?? null, by: user.name, at: this.now() },
     });
   }
 
@@ -358,7 +358,7 @@ export class Store {
   }
 
   /** Producto que no estaba en el listado: queda en el catálogo y confirmado en la cotización. */
-  async createProduct(id: string, lineId: string, p: { code?: string; unit: string; description: string; price?: number; supplier?: string }, user: QuoteUser): Promise<void> {
+  async createProduct(id: string, lineId: string, p: { code?: string; unit: string; description: string; price?: number; ivaIncluded?: boolean; supplier?: string }, user: QuoteUser): Promise<void> {
     const q = await this.quote(id);
     if (q.status !== 'borrador' || !q.lines.some((l) => l.id === lineId)) throw new QuoteError('Ese ítem ya no se puede cambiar');
     const description = String(p.description ?? '').trim();
@@ -368,7 +368,7 @@ export class Store {
     const code = p.code?.trim() || temporaryCode(description);
     if (await this.db.get(`${P.catalog}/${itemKey(code)}`)) throw new QuoteError(`Ya existe un producto con el código ${code}`);
     await this.loadCatalog([{ code, description, unit, price: null, synonyms: [] }]);
-    if (p.price !== undefined) await this.setPrice(code, p.price, p.supplier, user);
+    if (p.price !== undefined) await this.setPrice(code, p.price, p.ivaIncluded === true, p.supplier, user);
     await this.confirm(id, lineId, code);
   }
 
