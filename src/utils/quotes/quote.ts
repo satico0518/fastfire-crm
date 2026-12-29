@@ -219,7 +219,7 @@ export function viewOf(q: Quote, catalog: CatalogItem[], current: QuoteConfig, n
       return {
         id: q.lines[i]!.id, ...m.line, status: m.status, item: m.item,
         candidates: review ? matchLine(m.line, catalog).candidates.map((c) => c.item) : [],
-        issues: found.map((code) => ({ code, text: ISSUE_TEXT[code] })),
+        issues: found.map((code) => ({ code, text: code === 'sin_match' && m.candidates.length ? 'No lo reconocí con seguridad. Elige uno de los parecidos, búscalo o créalo' : ISSUE_TEXT[code] })),
         differences: [...diff.conflicts, ...diff.notes],
       };
     }),

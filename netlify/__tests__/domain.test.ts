@@ -153,3 +153,12 @@ test('avisa sobre cantidad y unidad', () => {
   assert.deepEqual(issues({ ...m, line: { ...m.line, unit: 'metros', quantity: 0 } }, today), ['cantidad_invalida']);
   assert.deepEqual(issues({ ...m, line: { ...m.line, unit: 'ML' } }, today), []);
 });
+
+test('reconoce libras, kilos y multipropósito en extintores, sin aprobar solo si falta un dato', () => {
+  const extintor = (description: string): CatalogItem => ({ code: description, description, unit: 'und', price: 1, priceDate: '2026-12-20', synonyms: [] });
+  const catalog = [extintor('Extintor PQS ABC 10 lb'), extintor('Extintor PQS ABC 20 lb'), extintor('Extintor CO2 5 kg')];
+  const find = (description: string) => { const m = matchLine({ description, quantity: 1, unit: 'und' }, catalog); return [m.status, m.item?.description]; };
+  assert.deepEqual(find('Extintor multipropósito ABC 10 libras'), ['revisar', 'Extintor PQS ABC 10 lb']);
+  assert.deepEqual(find('Extintor PQS multipropósito 20 libras'), ['auto', 'Extintor PQS ABC 20 lb']);
+  assert.deepEqual(find('Extintor CO2 5 kilos'), ['auto', 'Extintor CO2 5 kg']);
+});

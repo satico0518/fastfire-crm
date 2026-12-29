@@ -128,3 +128,16 @@ test('los parámetros sin guardar se conservan al cambiar de pestaña, y al guar
   expect(config.aiu.administracion).toBe(0.09);
   expect(screen.getByLabelText('Administración (%)')).toHaveValue('9');
 });
+
+test.each([
+  ['2026-06-01', true, 'Precio vencido: es del 01/06/2026. Escribe el de hoy y guárdalo'],
+  [undefined, true, 'Precio sin fecha. Escribe el de hoy y guárdalo'],
+  ['2026-12-20', false, 'El actual es del 20/12/2026'],
+])('el campo del precio advierte solo si está vencido o sin fecha (%s)', async (priceDate, expired, text) => {
+  const q = quote('borrador');
+  Object.assign(q.lines[0], { item: { code: 'PR-5', description: 'Extintor', unit: 'und', price: 85000, priceDate, synonyms: [] }, issues: expired ? [{ code: 'precio_vencido', text: 'Precio vencido o sin fecha' }] : [] });
+  service.get.mockResolvedValue(q);
+  open('/cotizaciones?id=q1');
+  if (!expired) fireEvent.click(await screen.findByRole('button', { name: 'Cambiar' }));
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});
