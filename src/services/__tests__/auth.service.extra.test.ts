@@ -13,7 +13,12 @@ jest.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: (...args: unknown[]) => mockCreateUserWithEmailAndPassword(...args),
   sendPasswordResetEmail: jest.fn(),
   signInAnonymously: (...args: unknown[]) => mockSignInAnonymously(...args),
+  deleteUser: async () => undefined,
+  getAuth: () => ({}),
+  setPersistence: async () => undefined,
 }));
+
+jest.mock('firebase/app', () => ({ initializeApp: () => ({}), deleteApp: async () => undefined }));
 
 jest.mock('firebase/database', () => ({
   ref: jest.fn(() => ({})),
@@ -23,7 +28,7 @@ jest.mock('firebase/database', () => ({
 }));
 
 jest.mock('../../firebase/firebase.config', () => ({
-  auth: { signOut: () => mockSignOut(), currentUser: { uid: 'test-uid' } },
+  auth: { app: { options: {} }, signOut: () => mockSignOut(), currentUser: { uid: 'test-uid' } },
   db: {},
 }));
 

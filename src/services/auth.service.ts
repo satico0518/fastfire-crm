@@ -3,7 +3,12 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInAnonymously,
+  deleteUser,
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
 } from "firebase/auth";
+import { deleteApp, initializeApp } from "firebase/app";
 import { auth } from "../firebase/firebase.config";
 import { FirebaseSignInOrCreateResponse } from "../interfaces/FirebaseSignInOrCreateResponse";
 import { db } from "../firebase/firebase.config";
@@ -11,58 +16,55 @@ import { ref, set, get } from "firebase/database";
 import { User } from "../interfaces/User";
 import { ServiceResponse } from "../interfaces/Shared";
 
-export class AuthService {
-  static async createUser(user: User): Promise<ServiceResponse> {
-    try {
-      const createUserResponse = await createUserWithEmailAndPassword(
-        auth,
-        user.email,
-        user.permissions?.includes('PROVIDER') ? 'P12345' : 'Ff12345' // TODO env Var
-      );
-      if (createUserResponse.user && createUserResponse.user.uid) {
-        const userToPush: User = {
-          ...user,
-          id: createUserResponse.user.uid,
-          isActive: true,
-        };
-        
-        // Obtener el token del usuario para asegurar el contexto de autenticación
-        const token = await createUserResponse.user.getIdToken();
-        console.log('User token:', token);
-        
-        // Usar el UID del usuario como la clave en la base de datos
-        const userRef = ref(db, `users/${createUserResponse.user.uid}`);
-        userToPush.key = createUserResponse.user.uid;
-        
-        try {
-          await set(userRef, userToPush);
-          console.log('User created successfully in database');
-        } catch (dbError) {
-          console.error('Database write error:', dbError);
-          throw dbError;
-        }
+/** Clave que nadie conoce: la persona elige la suya con el enlace que le llega por correo. */
+const randomPassword = () =>
+  `aA1!${Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
+export class AuthService {
+  /**
+   * Crea la cuenta en una conexión aparte, porque Firebase inicia sesión con cada cuenta que crea.
+   * Así el administrador conserva la suya y es quien guarda la ficha del usuario nuevo.
+   */
+  static async createUser(user: User): Promise<ServiceResponse> {
+    const app = initializeApp(auth.app.options, `alta-${Date.now()}`);
+    try {
+      const signUpAuth = getAuth(app);
+      signUpAuth.languageCode = "es";
+      await setPersistence(signUpAuth, inMemoryPersistence);
+      const { user: account } = await createUserWithEmailAndPassword(signUpAuth, user.email, randomPassword());
+
+      try {
+        await set(ref(db, `users/${account.uid}`), { ...user, id: account.uid, key: account.uid, isActive: true });
+      } catch (dbError) {
+        // Sin ficha la cuenta no sirve y bloquearía un segundo intento con el mismo correo
+        await deleteUser(account).catch((error) => console.error("Cuenta sin ficha", error));
+        throw dbError;
+      }
+
+      try {
+        await sendPasswordResetEmail(signUpAuth, user.email);
         return {
           result: "OK",
+          message: `Usuario creado. Enviamos un correo a ${user.email} para que elija su contraseña.`,
+        };
+      } catch (mailError) {
+        console.error("Error enviando el correo de contraseña", mailError);
+        return {
+          result: "OK",
+          message: "Usuario creado, pero no se pudo enviar el correo para elegir la contraseña. Envíalo desde la consola de Firebase, en Authentication.",
         };
       }
-
-      return {
-        result: "ERROR",
-        errorMessage: "Error al intentar crear usuario, intente de nuevo!",
-      };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
-      let message;
-      if (error?.code && error?.code.includes("auth/email-already-in-use")) {
-        message = "Este usuario ya fue creado!";
-      }
-
-      console.error({ error });
+      console.error("Error creando usuario", error);
       return {
         result: "ERROR",
-        errorMessage: message ?? "Error al intentar crear usuario",
+        errorMessage: error?.code?.includes("auth/email-already-in-use")
+          ? "Este usuario ya fue creado!"
+          : "Error al intentar crear usuario",
       };
+    } finally {
+      await deleteApp(app).catch(() => undefined);
     }
   }
 
