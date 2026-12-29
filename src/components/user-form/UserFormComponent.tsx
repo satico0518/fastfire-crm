@@ -164,16 +164,17 @@ export const UserFormComponent = ({ editingUser }: UserFormComponentProps) => {
         setSnackbar({
           ...snackbar,
           open: true,
-          message: `Usuario ${
-            editingUser ? "editado" : "creado"
-          } exitosamente!`,
+          message: editingUser
+            ? "Usuario editado exitosamente!"
+            : (signInResponse.message as string) ?? "Usuario creado exitosamente!",
           severity: "success",
+          ...(!editingUser && { duration: 12000 }),
         });
       } else {
         setSnackbar({
           ...snackbar,
           open: true,
-          message: signInResponse.result as string,
+          message: signInResponse.errorMessage ?? "Error al guardar el usuario",
           severity: "error",
         });
       }
