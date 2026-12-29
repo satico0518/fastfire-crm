@@ -9,6 +9,7 @@ const EQUIVALENT: Record<string, string> = {
   sprinkler: 'rociador', splinker: 'rociador',
   colgante: 'pendent', pendiente: 'pendent', montante: 'upright', lateral: 'sidewall',
   tubo: 'tuberia', tub: 'tuberia',
+  multiproposito: 'abc', multiusos: 'abc', // extintores
   // Abreviaturas del listado de la empresa.
   valv: 'valvula', val: 'valvula', ranu: 'ranurad', ros: 'roscad', rosc: 'roscad', reducida: 'red', reducido: 'red', bush: 'buje', bushing: 'buje',
 };
@@ -76,8 +77,8 @@ function read(text: string): Parsed {
   take('temperatura', /\b(\d{2,3})\s?([cf])\b/g, (m) =>
     `${Math.round(m[2] === 'f' ? ((Number(m[1]) - 32) * 5) / 9 : Number(m[1]))} °C`);
   take('clase', /\bclase\s+(\d+|i{1,3}|iv|v)\b/g, (m) => ({ i: '1', ii: '2', iii: '3', iv: '4', v: '5' })[m[1]!] ?? m[1]!);
-  for (const u of ['gpm', 'psi', 'hp', 'kw', 'lb', 'kg', 'mm']) {
-    take(u, new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${u}s?\\b`, 'g'), (m) => String(Number(m[1])));
+  for (const [u, written] of [['gpm'], ['psi'], ['hp'], ['kw'], ['lb', 'lb|libra'], ['kg', 'kg|kilo|kilogramo'], ['mm']] as const) {
+    take(u, new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${written ?? u})s?\\b`, 'g'), (m) => String(Number(m[1])));
   }
   take('diámetro', /\bdn\s*(\d+)\b/g, (m) => String(DN_INCHES[m[1]!] ?? `DN${m[1]}`));
   // Reducciones: 4x2" equivale a 4"x2".

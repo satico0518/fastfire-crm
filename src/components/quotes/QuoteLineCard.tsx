@@ -16,10 +16,14 @@ const label = (i: CatalogItem): string => [i.code, i.description, i.brand, money
 
 interface Props { quoteId: string; line: QuoteLineView; config: QuoteConfig; editable: boolean; reload: () => Promise<void> }
 
+/** 2026-06-01 -> 01/06/2026. El catálogo puede traer una fecha escrita de otra forma: se deja igual. */
+const shownDate = (date: string) => date.replace(/^(\d{4})-(\d\d)-(\d\d)$/, "$3/$2/$1");
+
 export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props) => {
   const { run, notify } = useQuoteAction();
   const pending = line.issues.length > 0;
   const mustChoose = !line.item || line.issues.some((i) => i.code === "revisar");
+  const expired = line.issues.some((i) => i.code === "precio_vencido");
   const [open, setOpen] = useState(pending);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<CatalogItem[] | null>(null);
@@ -64,7 +68,7 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
                 return learned ? "Confirmado. La próxima vez lo reconocerá solo" : "Confirmado solo para esta cotización, porque los datos técnicos difieren";
               })}>
                 <TextField select size="small" label="Producto" sx={{ flex: "1 1 280px", minWidth: 0 }} value={options.some((i) => i.code === code) ? code : ""} onChange={(e) => setCode(e.target.value)}
-                  helperText={options.length ? undefined : "Sin sugerencias: búscalo o créalo"}>
+                  helperText={!options.length ? "Sin sugerencias: búscalo o créalo" : mustChoose && !code ? `${options.length} ${found ? "resultado(s)" : "parecido(s)"} para elegir` : undefined}>
                   {options.map((i) => <MenuItem key={i.code} value={i.code} sx={{ whiteSpace: "normal" }}>{label(i)}</MenuItem>)}
                 </TextField>
                 <Button type="submit" variant="contained">Confirmar</Button>
@@ -100,8 +104,10 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
                       }
                     }} helperText="Calcula la venta como en el listado" />
                   )}
-                  <TextField size="small" label="Precio de venta de hoy" sx={{ width: 240 }} value={price} onChange={(e) => setPrice(e.target.value)}
-                    helperText={line.item.priceDate ? `El actual es del ${line.item.priceDate}` : undefined} />
+                  <TextField size="small" label="Precio de venta de hoy" sx={{ width: 280 }} value={price} onChange={(e) => setPrice(e.target.value)}
+                    {...(expired && { color: "warning" as const, focused: true, FormHelperTextProps: { sx: { color: "warning.main", fontWeight: 600 } } })}
+                    helperText={expired ? `${line.item.priceDate ? `Precio vencido: es del ${shownDate(line.item.priceDate)}` : "Precio sin fecha"}. Escribe el de hoy y guárdalo`
+                      : line.item.priceDate ? `El actual es del ${shownDate(line.item.priceDate)}` : undefined} />
                   <FormControlLabel control={<Checkbox size="small" checked={ivaIncluded} onChange={(e) => setIvaIncluded(e.target.checked)} />} label="Ya incluye IVA" />
                   <Button type="submit" variant="outlined">Guardar precio</Button>
                 </Stack>
