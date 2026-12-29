@@ -188,6 +188,13 @@ describe("MenuComponent", () => {
     renderComponent();
     expect(screen.getByText("T&G")).toBeInTheDocument();
     expect(screen.queryByText("Crear Grupo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Formatos")).not.toBeInTheDocument();
+  });
+
+  it("muestra Formatos a quien tiene ese permiso", () => {
+    mockUser = { permissions: ["FORMATER"], workgroupKeys: [] };
+    renderComponent();
+    expect(screen.getByText("Formatos")).toBeInTheDocument();
   });
 
   it("no muestra T&G sin el permiso", () => {

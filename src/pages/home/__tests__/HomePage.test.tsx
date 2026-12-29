@@ -99,29 +99,20 @@ describe('HomePage', () => {
   });
 
   describe('acceso rápido - filtro por permisos', () => {
-    test('admin debe ver todos los links de acceso rápido', () => {
-      mockUser = { ...mockUser, permissions: ['ADMIN'] };
+    const LINKS = ['Tareas & Grupos', 'Agenda Mantenimientos', 'Comercial / Compras', 'Cotizaciones', 'Formatos'];
+    // Cada permiso ve solo las páginas que lo dejan entrar
+    test.each([
+      ['ADMIN', ['Tareas & Grupos', 'Agenda Mantenimientos', 'Cotizaciones', 'Formatos']],
+      ['TYG', ['Tareas & Grupos']],
+      ['PLANNER', ['Agenda Mantenimientos']],
+      ['MANAGER', ['Agenda Mantenimientos']],
+      ['PURCHASE', ['Comercial / Compras']],
+      ['QUOTES', ['Cotizaciones']],
+      ['FORMATER', ['Formatos']],
+    ])('%s ve %j', (permission, expected) => {
+      mockUser = { ...mockUser, permissions: [permission] };
       renderPage();
-      expect(screen.getByText('Tareas & Grupos')).toBeInTheDocument();
-      expect(screen.getByText('Agenda Mantenimientos')).toBeInTheDocument();
-      expect(screen.getByText('Comercial / Compras')).toBeInTheDocument();
-      expect(screen.getByText('Formatos')).toBeInTheDocument();
-    });
-
-    test('usuario PURCHASE no debe ver Tareas & Grupos (requiere ADMIN)', () => {
-      mockUser = { ...mockUser, permissions: ['PURCHASE'] };
-      renderPage();
-      expect(screen.queryByText('Tareas & Grupos')).not.toBeInTheDocument();
-      expect(screen.getByText('Comercial / Compras')).toBeInTheDocument();
-      expect(screen.getByText('Formatos')).toBeInTheDocument();
-    });
-
-    test('usuario TYG ve Tareas & Grupos y Formatos', () => {
-      mockUser = { ...mockUser, permissions: ['TYG'] };
-      renderPage();
-      expect(screen.getByText('Tareas & Grupos')).toBeInTheDocument();
-      expect(screen.queryByText('Comercial / Compras')).not.toBeInTheDocument();
-      expect(screen.getByText('Formatos')).toBeInTheDocument();
+      expect(LINKS.filter((l) => screen.queryByText(l))).toEqual(expected);
     });
   });
 
@@ -145,6 +136,7 @@ describe('HomePage', () => {
     });
 
     test('debe navegar a /purchasing-manager al hacer click en Comercial / Compras', () => {
+      mockUser = { ...mockUser, permissions: ['PURCHASE'] };
       renderPage();
       fireEvent.click(screen.getByText('Comercial / Compras'));
       expect(mockNavigate).toHaveBeenCalledWith('/purchasing-manager');
@@ -167,6 +159,7 @@ describe('HomePage', () => {
   describe('interacciones hover en quick links', () => {
     test('debe ejecutar mouseenter para todos los accesos rápidos visibles', () => {
       mockUser = { ...mockUser, permissions: ['ADMIN'] };
+      mockUser = { ...mockUser, permissions: ['ADMIN', 'PURCHASE'] };
       renderPage();
 
       const links = [
