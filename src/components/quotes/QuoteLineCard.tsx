@@ -3,7 +3,7 @@ import { Box, Button, Checkbox, Collapse, FormControlLabel, MenuItem, Paper, Sta
 import { CatalogItem, QuoteConfig, QuoteLineView } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { amountText, money, parseAmount } from "../../utils/quotes/format";
-import { saleFromCost } from "../../utils/quotes/pricing";
+import { saleFromCost, unitText } from "../../utils/quotes/pricing";
 import { useQuoteAction } from "./useQuoteAction";
 
 const positive = (text: string): number => {
@@ -52,8 +52,8 @@ export const QuoteLineCard = ({ quoteId, line, config, editable, reload }: Props
     <Paper sx={{ p: 2, ...(pending && { borderLeft: "3px solid #ff9f0a" }) }}>
       <Typography fontWeight={700}>{line.description}</Typography>
       <Typography variant="body2" color="text.secondary">
-        {amountText(line.quantity) || "0"} {line.unit}
-        {line.item && ` · ${line.item.code} ${line.item.description} · ${money(line.item.price)} por ${line.item.unit}${line.item.price === null ? "" : line.item.ivaIncluded ? ", IVA incluido" : ", sin IVA"}`}
+        {amountText(line.quantity) || "0"} {unitText(line.unit)}
+        {line.item && ` · ${line.item.code} ${line.item.description} · ${money(line.item.price)} por ${unitText(line.item.unit)}${line.item.price === null ? "" : line.item.ivaIncluded ? ", IVA incluido" : ", sin IVA"}`}
       </Typography>
       {line.issues.map((i) => <Typography key={i.code} variant="body2" color="warning.main">{i.text}</Typography>)}
       {line.differences.map((d) => <Typography key={d} variant="body2" color="text.secondary">{d}</Typography>)}

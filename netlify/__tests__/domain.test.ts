@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { CatalogItem, QuoteRequest } from '../../src/interfaces/Quote';
 import { learn, matchLine, parse } from '../../src/utils/quotes/normalizer';
-import { CONFIG, issues, saleFromCost } from '../../src/utils/quotes/pricing';
+import { CONFIG, issues, saleFromCost, unitText } from '../../src/utils/quotes/pricing';
 import { diameter, quoteNumber } from '../../src/utils/quotes/quote';
 import { buildQuote } from '../lib/excel';
 import { CATALOG } from './sample';
@@ -161,4 +161,8 @@ test('reconoce libras, kilos y multipropósito en extintores, sin aprobar solo s
   assert.deepEqual(find('Extintor multipropósito ABC 10 libras'), ['revisar', 'Extintor PQS ABC 10 lb']);
   assert.deepEqual(find('Extintor PQS multipropósito 20 libras'), ['auto', 'Extintor PQS ABC 20 lb']);
   assert.deepEqual(find('Extintor CO2 5 kilos'), ['auto', 'Extintor CO2 5 kg']);
+});
+
+test('el metro se muestra como metro lineal', () => {
+  assert.deepEqual(['m', 'MT LINEAL', 'metros', 'und', 'm2', 'rollo'].map(unitText), ['ml', 'ml', 'ml', 'und', 'm2', 'rollo']);
 });

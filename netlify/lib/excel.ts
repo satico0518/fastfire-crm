@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { addsIva, CONFIG, ISSUE_TEXT, issues, totals } from '../../src/utils/quotes/pricing';
+import { addsIva, CONFIG, ISSUE_TEXT, issues, totals, unitText } from '../../src/utils/quotes/pricing';
 import { bogotaDate, byChapter, closingNotes, ownNotes, diameter, IVA_NOTE, ivaIncluded } from '../../src/utils/quotes/quote';
 import type { Match, QuoteConfig, QuoteRequest } from '../../src/interfaces/Quote';
 
@@ -81,7 +81,7 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
       subtotal += value;
       if (addsIva(m.item)) taxable.push(`G${r}`);
       const description = m.item?.description ?? m.line.description;
-      const row = ws.addRow([named ? `${i + 1}.${n + 1}` : n + 1, `${description}${included === 'algunos' && !addsIva(m.item) ? ' (*)' : ''}`, description.length < 80 ? diameter(description) : '', (m.item?.unit ?? m.line.unit).toUpperCase(), m.line.quantity, price, { formula: `E${r}*F${r}`, result: value }]);
+      const row = ws.addRow([named ? `${i + 1}.${n + 1}` : n + 1, `${description}${included === 'algunos' && !addsIva(m.item) ? ' (*)' : ''}`, description.length < 80 ? diameter(description) : '', unitText(m.item?.unit ?? m.line.unit).toUpperCase(), m.line.quantity, price, { formula: `E${r}*F${r}`, result: value }]);
       for (let k = 1; k <= 7; k++) {
         row.getCell(k).border = BOX;
         if (problems.get(m)!.length) row.getCell(k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };

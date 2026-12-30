@@ -4,6 +4,7 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { CatalogItem, QuotesState } from "../../interfaces/Quote";
 import { QuotesService } from "../../services/quotes.service";
 import { money } from "../../utils/quotes/format";
+import { unitText } from "../../utils/quotes/pricing";
 import { bogotaDate } from "../../utils/quotes/quote";
 import { useQuoteAction } from "./useQuoteAction";
 
@@ -49,7 +50,7 @@ export const QuoteCatalog = ({ state, onChanged }: { state: QuotesState; onChang
               {items.map((i) => (
                 <TableRow key={i.code}>
                   <TableCell>{i.code}</TableCell><TableCell>{i.description}</TableCell><TableCell>{i.brand}</TableCell>
-                  <TableCell>{i.unit}</TableCell><TableCell>{money(i.price)}{i.price !== null && (i.ivaIncluded ? " con IVA" : " sin IVA")}</TableCell><TableCell>{i.priceDate}</TableCell>
+                  <TableCell>{unitText(i.unit)}</TableCell><TableCell>{money(i.price)}{i.price !== null && (i.ivaIncluded ? " con IVA" : " sin IVA")}</TableCell><TableCell>{i.priceDate}</TableCell>
                 </TableRow>
               ))}
               {!items.length && <TableRow><TableCell colSpan={6}>Sin resultados</TableCell></TableRow>}
