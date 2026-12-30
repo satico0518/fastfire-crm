@@ -86,7 +86,8 @@ test('flujo completo según PROC-COM-001', async () => {
   await ok('aux', 'createProduct', { id, lineId: q.lines[2]!.id, description: 'Bomba jockey 10 GPM', unit: 'und', price: 4_000_000 });
   assert.equal((await ok<unknown[]>('aux', 'missingPrices')).length, 0);
 
-  await ok('aux', 'setTerms', { id, discount: 0.1, paymentTerms: 'Contado', project: 'Bodega', city: 'Cali', scope: '', requestedBy: 'comercial' });
+  await ok('aux', 'setTerms', { id, discount: 0.1, paymentTerms: 'Contado', project: 'Bodega', city: 'Cali', scope: '', notes: '  Se incluye una visita sin costo.\n\nEntrega el sábado. ', requestedBy: 'comercial' });
+  await fails('aux', 'setTerms', { id, discount: 0, notes: 'x'.repeat(2001), requestedBy: 'comercial' }, /hasta 2000/);
   await status('aux', 'por_aprobar');
   await fails('aux', 'removeLine', { id, lineId: q.lines[0]!.id }, /no es un borrador/);
   await fails('gerente', 'setStatus', { id, status: 'enviada' }, /no puede pasar/);
@@ -108,6 +109,11 @@ test('flujo completo según PROC-COM-001', async () => {
 
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from((await ok<{ base64: string }>('aux', 'excel', { id })).base64, 'base64') as never);
+  const texts: string[] = [];
+  wb.worksheets[0]!.eachRow((r) => texts.push(String(r.getCell(1).value ?? ''), String(r.getCell(2).value ?? '')));
+  const at = texts.indexOf('NOTAS:');
+  assert.ok(at > texts.indexOf('TOTAL PROPUESTA'), 'las notas van después de los totales y sobreviven a guardar sin mandarlas');
+  assert.ok(texts.indexOf('Entrega el sábado.') > at && texts.includes('Se incluye una visita sin costo.'));
   let total = 0;
   wb.worksheets[0]!.eachRow((r) => { if (r.getCell(2).value === 'TOTAL PROPUESTA') total = (r.getCell(7).value as { result: number }).result; });
   assert.ok(Math.abs(total - q.totals.total) < 0.01, 'pantalla y Excel coinciden');
@@ -122,6 +128,7 @@ test('flujo completo según PROC-COM-001', async () => {
 
   const { id: v2 } = await ok<{ id: string }>('aux', 'newVersion', { id });
   const second = await ok<QuoteView>('aux', 'get', { id: v2 });
+  assert.match(second.notes!, /visita sin costo/, 'la versión corregida conserva las notas');
   same([second.number, second.version, second.status, second.lines[0]!.item!.price], ['413-1/28-12-2026', 2, 'borrador', 99000]);
 
   const { id: other } = await ok<{ id: string }>('aux', 'create', { request: { ...REQUEST, lines: [{ description: 'valvula mariposa 4" RANURADA', quantity: 1, unit: 'und' }] }, requestedBy: 'gerente' });

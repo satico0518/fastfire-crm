@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { addsIva, CONFIG, ISSUE_TEXT, issues, totals } from '../../src/utils/quotes/pricing';
-import { bogotaDate, byChapter, closingNotes, diameter, IVA_NOTE, ivaIncluded } from '../../src/utils/quotes/quote';
+import { bogotaDate, byChapter, closingNotes, ownNotes, diameter, IVA_NOTE, ivaIncluded } from '../../src/utils/quotes/quote';
 import type { Match, QuoteConfig, QuoteRequest } from '../../src/interfaces/Quote';
 
 export interface QuoteMeta {
@@ -119,6 +119,12 @@ export function buildQuote(req: QuoteRequest, matches: Match[], meta: QuoteMeta)
   ws.getColumn(7).numFmt = '[$$-240A] #,##0';
 
   ws.addRow([]);
+  const own = ownNotes(req);
+  if (own.length) {
+    wide('NOTAS:', true);
+    own.forEach((text) => wide(text));
+    ws.addRow([]);
+  }
   for (const note of [...IVA_NOTE[included], ...closingNotes(req, config)]) wide(`* ${note}`);
   if (config.company.signer) {
     ws.addRow([]);

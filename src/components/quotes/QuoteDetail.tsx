@@ -7,7 +7,7 @@ import { buildEmail, quoteFileName } from "../../utils/quotes/email";
 import { buildPdf, download, EXCEL_TYPE, imageData } from "../../utils/quotes/files";
 import logo from "../../assets/img/Logo.jpg";
 import { money, parseAmount, parsePercent, percentText, shortDate } from "../../utils/quotes/format";
-import { approverText, canApprove, isDraft, nextFor, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
+import { approverText, canApprove, isDraft, MAX_NOTES, nextFor, STATUS_TEXT, TYPE_TEXT } from "../../utils/quotes/quote";
 import { RequestInfo } from "./RequestInfo";
 import { QuoteLineCard } from "./QuoteLineCard";
 import { selectZero, trimZeros } from "./numberField";
@@ -45,13 +45,15 @@ const Detail = ({ q, state, reload, onOpen, onBack }: Omit<Props, "id"> & { q: Q
   const [asking, setAsking] = useState<QuoteStatus | null>(null);
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<"version" | "eliminar" | null>(null);
-  const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", project: q.project ?? "", city: q.city ?? "", scope: q.scope ?? "", requestedBy: q.requestedBy.key });
+  const [terms, setTerms] = useState({ discount: percentText(q.discount), paymentTerms: q.paymentTerms ?? "", project: q.project ?? "", city: q.city ?? "", scope: q.scope ?? "", notes: q.notes ?? "", requestedBy: q.requestedBy.key });
   const [extra, setExtra] = useState({ description: "", quantity: "", unit: "", chapter: "" });
 
   const editable = q.status === "borrador";
   const open = q.lines.filter((l) => l.issues.length).length;
   const mayApprove = canApprove(q, state.user);
-  const blocked = (editable && (open > 0 || !q.config.confirmed)) || (q.status === "por_aprobar" && !mayApprove);
+  // Aprobar sin guardar dejaría por fuera un compromiso con el cliente.
+  const unsavedNotes = editable && terms.notes.trim() !== (q.notes ?? "");
+  const blocked = (editable && (open > 0 || unsavedNotes || !q.config.confirmed)) || (q.status === "por_aprobar" && !mayApprove);
 
   const change = (status: QuoteStatus, reason?: string) => run(async () => {
     const { taskClosed } = await QuotesService.setStatus(q.id, status, reason);
@@ -105,6 +107,13 @@ const Detail = ({ q, state, reload, onOpen, onBack }: Omit<Props, "id"> & { q: Q
         <Typography sx={{ mt: 1 }}>
           Subtotal {money(q.totals.subtotal)}{q.totals.discount ? ` · Descuento ${money(q.totals.discount)}` : ""} · <strong>Total {money(q.totals.total)}</strong>
         </Typography>
+        {q.notes && (
+          <Alert severity="info" icon={false} sx={{ mt: 1 }}>
+            <strong>Notas para el cliente</strong>
+            <Typography variant="body2" sx={{ whiteSpace: "pre-line", wordBreak: "break-word" }}>{q.notes}</Typography>
+          </Alert>
+        )}
+        {unsavedNotes && <Typography color="warning.main" sx={{ mt: 1 }}>Hay cambios sin guardar en las notas. Guárdalos en Condiciones.</Typography>}
         {q.reviewNote && <Alert severity="info" sx={{ mt: 1 }}>Ajustes pedidos por {q.reviewNote}</Alert>}
         {q.lostReason && <Alert severity="info" sx={{ mt: 1 }}>Motivo de pérdida: {q.lostReason}</Alert>}
         {editable && open > 0 && <Typography color="warning.main" sx={{ mt: 1 }}>{open} de {q.lines.length} ítems por resolver</Typography>}
@@ -185,6 +194,7 @@ const Detail = ({ q, state, reload, onOpen, onBack }: Omit<Props, "id"> & { q: Q
               <TextField size="small" label="Proyecto o referencia" sx={{ flex: "1 1 320px" }} value={terms.project} onChange={(e) => setTerms({ ...terms, project: e.target.value })} />
               <TextField size="small" label="Ciudad" sx={{ width: 180 }} value={terms.city} onChange={(e) => setTerms({ ...terms, city: e.target.value })} />
               <TextField size="small" multiline maxRows={12} label="Presentación y alcance" sx={{ flex: "1 1 100%" }} value={terms.scope} onChange={(e) => setTerms({ ...terms, scope: e.target.value })} helperText="Va antes de la tabla. Vacío: usa el texto general de este tipo" />
+              <TextField size="small" multiline maxRows={12} label="Notas" sx={{ flex: "1 1 100%" }} value={terms.notes} onChange={(e) => setTerms({ ...terms, notes: e.target.value })} slotProps={{ htmlInput: { maxLength: MAX_NOTES } }} helperText="Opcional. Acuerdos o compromisos solo de esta cotización. El cliente los ve en el PDF y el Excel, después de los totales" />
               <TextField size="small" label="Descuento (%)" sx={{ width: 160 }} value={terms.discount} onFocus={selectZero} onChange={(e) => setTerms({ ...terms, discount: trimZeros(e.target.value) })} helperText="Lo aprueba un administrador" />
               <TextField size="small" label="Forma de pago" sx={{ flex: "1 1 260px" }} value={terms.paymentTerms} onChange={(e) => setTerms({ ...terms, paymentTerms: e.target.value })} helperText="Vacía: usa la de este tipo" />
               <TextField size="small" select label="Solicita y aprueba" sx={{ width: 220 }} value={state.users.some((u) => u.key === terms.requestedBy) ? terms.requestedBy : ""} onChange={(e) => setTerms({ ...terms, requestedBy: e.target.value })}>

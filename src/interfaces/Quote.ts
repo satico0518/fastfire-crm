@@ -42,6 +42,8 @@ export interface QuoteRequest {
   discount?: number;
   /** Reemplaza la forma de pago de su tipo cuando se negocia otra. */
   paymentTerms?: string;
+  /** Acuerdos o compromisos solo de esta cotización. Van después de los totales. */
+  notes?: string;
   lines: RequestLine[];
 }
 
