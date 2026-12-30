@@ -125,6 +125,8 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 
 **Aprobación.** Aprueba quien solicitó la cotización, si no fue también quien pidió la aprobación. En ese caso, o si tiene descuento, solo la aprueba un administrador. Un administrador aprueba el borrador directamente. Un borrador eliminado sale de la lista, pero su consecutivo no se reutiliza y queda en el control.
 
+**Notas.** Cada cotización tiene un campo opcional para acuerdos con ese cliente. Se escribe en el borrador, lo ve quien aprueba y sale en el PDF y el Excel después de los totales. Una versión corregida las conserva.
+
 - `src/utils/quotes/`: reglas puras (coincidencias, precios, estados, correo, PDF).
 - `netlify/lib/`: acceso a datos, lectura de solicitudes, Excel e IA.
 - Nodos en la base: `quoteConfig`, `quoteCatalog`, `quotePrices`, `quotes`, `quoteIndex`, `quoteCounters`. Las tareas van en `tasks`.

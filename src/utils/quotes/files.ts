@@ -2,7 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { QuoteView } from "../../interfaces/Quote";
 import { addsIva } from "./pricing";
-import { byChapter, closingNotes, isDraft, IVA_NOTE, ivaIncluded } from "./quote";
+import { byChapter, closingNotes, ownNotes, isDraft, IVA_NOTE, ivaIncluded } from "./quote";
 import { money, percentText } from "./format";
 
 export const EXCEL_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -119,14 +119,21 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
     columnStyles: { 0: { cellWidth: 11, halign: "center" }, 2: { cellWidth: 13, halign: "center" }, 3: { cellWidth: 16, halign: "right" }, 4: { cellWidth: 27, halign: "right" }, 5: { cellWidth: 30, halign: "right" } },
   });
   y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 7;
+  const own = ownNotes(q);
+  if (own.length) {
+    write("NOTAS:", { bold: true, gap: 1 });
+    for (const text of own) write(text, { gap: 1 });
+    y += 2;
+  }
   for (const note of [...IVA_NOTE[included], ...closingNotes(q, q.config)]) write(`* ${note}`, { size: 9, gap: 1 });
   y += 3;
+  // La despedida va con la firma, para que no quede sola en otra página.
+  if (company.signer && y + 31 > bottom) {
+    doc.addPage();
+    y = top;
+  }
   write("Quedamos atentos a cualquier inquietud.");
   if (company.signer) {
-    if (y + 24 > bottom) {
-      doc.addPage();
-      y = top;
-    }
     y += 14; // espacio para firmar
     write(company.signer, { bold: true, gap: 0 });
     if (company.signerRole) write(company.signerRole);

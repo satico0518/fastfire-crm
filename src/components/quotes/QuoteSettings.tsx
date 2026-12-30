@@ -100,7 +100,7 @@ const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => vo
           </TextField>
           <TextField {...textField("scope", "Presentación y alcance, antes de la tabla")} />
           <TextField {...textField("paymentTerms", "Forma de pago")} />
-          <TextField {...textField("notes", "Notas, una por línea")} />
+          <TextField {...textField("notes", "Notas generales, una por línea")} />
         </Stack>
       </Paper>
       <Paper sx={{ p: 2 }}>

@@ -150,7 +150,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
     case 'createProduct': await store.createProduct(id, lineId, b as never, user); return {};
     case 'setTerms': {
       const requestedBy = await store.person(String(b.requestedBy ?? ''));
-      return view(await store.change(id, (q) => setTerms(q, { discount: Number(b.discount), paymentTerms: b.paymentTerms, project: b.project, city: b.city, scope: b.scope, requestedBy })));
+      return view(await store.change(id, (q) => setTerms(q, { discount: Number(b.discount), paymentTerms: b.paymentTerms, project: b.project, city: b.city, scope: b.scope, notes: b.notes, requestedBy })));
     }
     case 'setStatus': {
       const [config, catalog] = await Promise.all([store.config(), store.catalog()]);

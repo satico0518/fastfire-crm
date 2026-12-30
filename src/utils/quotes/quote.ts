@@ -58,7 +58,13 @@ export function ivaIncluded(type: Quote['type'], items: (CatalogItem | null)[]):
 }
 export const IVA_NOTE = { todos: ['Los precios incluyen IVA.'], algunos: ['Los precios marcados con (*) incluyen IVA.'], ninguno: [] as string[] };
 
-/** Notas, validez, forma de pago y cuenta, iguales en el PDF y el Excel. */
+/** Máximo de caracteres de las notas de una cotización. */
+export const MAX_NOTES = 2000;
+
+/** Líneas de las notas propias de la cotización, iguales en el PDF y el Excel. */
+export const ownNotes = (q: Pick<Quote, 'notes'>): string[] => (q.notes ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+
+/** Notas generales, validez, forma de pago y cuenta, iguales en el PDF y el Excel. */
 export function closingNotes(q: Pick<Quote, 'type' | 'route' | 'paymentTerms'>, config: QuoteConfig): string[] {
   return [
     ...(q.route === 'B' ? ['Cotizado sobre el cuadro de cantidades del cliente, sin validación de diseño por parte de Fast Fire.'] : []),
@@ -115,10 +121,13 @@ export function setQuantity(q: Quote, lineId: string, quantity: number, unit: st
 export const confirmItem = (q: Quote, lineId: string, code: string): Quote =>
   changeLine(q, lineId, (l) => ({ ...l, itemCode: code, status: 'confirmado' }));
 
-export function setTerms(q: Quote, t: { discount: number; paymentTerms: string; project: string; city: string; scope: string; requestedBy: Quote['requestedBy'] }): Quote {
+export function setTerms(q: Quote, t: { discount: number; paymentTerms: string; project: string; city: string; scope: string; notes?: string; requestedBy: Quote['requestedBy'] }): Quote {
   draft(q);
   if (!(t.discount >= 0 && t.discount < 1)) throw new QuoteError('El descuento debe estar entre 0 y 100');
-  return next(q, { discount: t.discount, paymentTerms: String(t.paymentTerms ?? '').trim(), project: String(t.project ?? '').trim(), city: String(t.city ?? '').trim(), scope: String(t.scope ?? '').trim(), requestedBy: t.requestedBy });
+  // Una pestaña abierta con la versión anterior no manda las notas: se conservan.
+  const notes = String(t.notes ?? q.notes ?? '').trim();
+  if (notes.length > MAX_NOTES) throw new QuoteError(`Las notas pueden tener hasta ${MAX_NOTES} caracteres`);
+  return next(q, { notes, discount: t.discount, paymentTerms: String(t.paymentTerms ?? '').trim(), project: String(t.project ?? '').trim(), city: String(t.city ?? '').trim(), scope: String(t.scope ?? '').trim(), requestedBy: t.requestedBy });
 }
 
 type Approval = Pick<Quote, 'requestedBy' | 'submittedBy' | 'discount'>;
