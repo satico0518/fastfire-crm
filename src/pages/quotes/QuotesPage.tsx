@@ -45,7 +45,9 @@ const Quotes = () => {
 
   return (
     <Box sx={{ width: "100%", color: "text.primary", bgcolor: "rgba(20, 20, 22, 0.88)", borderRadius: 2, p: { xs: 1, sm: 2 } }}>
-      <Tabs value={tab} onChange={(_e, value: string) => setParams({ tab: value })} variant="scrollable" allowScrollButtonsMobile sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}>
+      <Tabs value={tab} onChange={(_e, value: string) => setParams({ tab: value })} variant="scrollable" allowScrollButtonsMobile
+        // La línea va como sombra: un borde le quita 1 px a la barra y MUI muestra las flechas aunque quepan todas.
+        sx={{ boxShadow: (t) => `inset 0 -1px ${t.palette.divider}`, mb: 2 }}>
         {/* onClick: permite volver a la lista desde una cotización abierta */}
         {TABS.map(([key, label]) => <Tab key={key} value={key} label={label} sx={{ textTransform: "none" }} onClick={() => setParams({ tab: key })} />)}
       </Tabs>
