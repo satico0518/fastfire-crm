@@ -13,6 +13,7 @@ import type { Files } from './files';
 import type { Input } from './extractor';
 import { readSheet, readText } from './request';
 import { AiLimitError, Store } from './store';
+import { unitText } from '../../src/utils/quotes/pricing';
 
 export interface Deps {
   db: Db;
@@ -172,7 +173,7 @@ async function run(b: Body, user: QuoteUser, store: Store, { files, extract, now
       }
       // Sin nombre del cliente ni número de cotización: el proveedor no los necesita.
       return { message: `Buen día. Por favor cotizar con precio unitario antes de IVA, marca, disponibilidad y vigencia:\n\n${
-        lines.map((l, i) => `${i + 1}. ${l.item?.description ?? l.description} - ${l.quantity || 'cantidad por definir'} ${l.unit}`.trim()).join('\n')}\n\nQuedamos atentos. Fast Fire de Colombia` };
+        lines.map((l, i) => `${i + 1}. ${l.item?.description ?? l.description} - ${l.quantity || 'cantidad por definir'} ${unitText(l.unit)}`.trim()).join('\n')}\n\nQuedamos atentos. Fast Fire de Colombia` };
     }
     case 'excel': return { base64: await excelOf(await store.quote(id), store, now()) };
     case 'control': {

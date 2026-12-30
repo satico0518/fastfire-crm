@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { QuoteView } from "../../interfaces/Quote";
-import { addsIva } from "./pricing";
+import { addsIva, unitText } from "./pricing";
 import { byChapter, closingNotes, ownNotes, isDraft, IVA_NOTE, ivaIncluded } from "./quote";
 import { money, percentText } from "./format";
 
@@ -94,7 +94,7 @@ export const buildPdf = (q: QuoteView, logo?: string): string => {
     ...chapters.flatMap(({ chapter, lines: all }, i): Row[] => [
       ...(named ? [[{ content: String(i + 1), styles: { fillColor: fill } }, { content: chapter || "OTROS", colSpan: 5, styles: { fontStyle: "bold", halign: "left", fillColor: fill } }] as Row] : []),
       ...all.map((l, n): Row => [
-        named ? `${i + 1}.${n + 1}` : n + 1, `${l.item?.description ?? l.description}${included === "algunos" && !addsIva(l.item) ? " (*)" : ""}`, (l.item?.unit ?? l.unit).toUpperCase(), l.quantity.toLocaleString("es-CO"),
+        named ? `${i + 1}.${n + 1}` : n + 1, `${l.item?.description ?? l.description}${included === "algunos" && !addsIva(l.item) ? " (*)" : ""}`, unitText(l.item?.unit ?? l.unit).toUpperCase(), l.quantity.toLocaleString("es-CO"),
         l.item ? money(l.item.price) : "", money((l.item?.price ?? 0) * l.quantity),
       ]),
       ...(named ? [strong(`VALOR CAPÍTULO ${chapter || "OTROS"}`, all.reduce((s, l) => s + (l.item?.price ?? 0) * l.quantity, 0))] : []),

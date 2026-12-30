@@ -35,7 +35,7 @@ export type Issue = keyof typeof ISSUE_TEXT;
 
 const UNITS: Record<string, string[]> = {
   und: ['und', 'un', 'u', 'ud', 'uds', 'unds', 'unid', 'unidad', 'unidades', 'pza', 'pzas', 'pieza', 'piezas', 'pz', 'c/u', 'cu', 'ea'],
-  m: ['m', 'ml', 'mt', 'mts', 'mtr', 'metro', 'metros', 'metro lineal', 'metros lineales'],
+  m: ['m', 'ml', 'mt', 'mts', 'mtr', 'metro', 'metros', 'metro lineal', 'metros lineales', 'mt lineal', 'mts lineales'],
   m2: ['m2', 'm²', 'metro cuadrado', 'metros cuadrados'],
   gl: ['gl', 'glb', 'global'],
   kg: ['kg', 'kgs', 'kilo', 'kilos', 'kilogramo', 'kilogramos'],
@@ -49,6 +49,9 @@ export function canonicalUnit(unit: string): string | null {
   const u = unit.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.]/g, '').trim();
   return Object.keys(UNITS).find((k) => UNITS[k]!.includes(u)) ?? null;
 }
+
+/** Fast Fire escribe el metro como metro lineal en sus cotizaciones, sin importar cómo venga en el listado. */
+export const unitText = (unit: string): string => (canonicalUnit(unit) === 'm' ? 'ml' : unit);
 
 const sameUnit = (a: string, b: string): boolean =>
   (canonicalUnit(a) ?? a.trim().toLowerCase()) === (canonicalUnit(b) ?? b.trim().toLowerCase());
