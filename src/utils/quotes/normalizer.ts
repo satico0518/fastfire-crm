@@ -14,6 +14,10 @@ const EQUIVALENT: Record<string, string> = {
   valv: 'valvula', val: 'valvula', ranu: 'ranurad', ros: 'roscad', rosc: 'roscad', reducida: 'red', reducido: 'red', bush: 'buje', bushing: 'buje',
 };
 
+/** Lo que podría querer decir una palabra a medias: "sprink" va a ser "sprinkler", que es rociador. */
+export const equivalentsOf = (start: string): string[] =>
+  start.length < 3 ? [] : Object.entries(EQUIVALENT).filter(([k]) => k.startsWith(start)).map(([, v]) => v);
+
 const DN_INCHES: Record<string, number> = {
   15: 0.5, 20: 0.75, 25: 1, 32: 1.25, 40: 1.5, 50: 2, 65: 2.5, 80: 3, 100: 4, 125: 5, 150: 6, 200: 8, 250: 10, 300: 12,
 };

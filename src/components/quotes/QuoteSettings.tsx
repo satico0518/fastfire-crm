@@ -32,6 +32,7 @@ const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => vo
   const [type, setType] = useState<QuoteType>("obra");
   const [confirmed, setConfirmed] = useState(c.confirmed);
   const [publicRequests, setPublicRequests] = useState(c.publicRequests);
+  const [publicSuggestions, setPublicSuggestions] = useState(c.publicSuggestions);
   const field = (name: keyof typeof f, label: string) => ({
     label, size: "small" as const, value: f[name], disabled: !state.user.isAdmin, onChange: (e: { target: { value: string } }) => setF({ ...f, [name]: e.target.value }),
   });
@@ -45,7 +46,7 @@ const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => vo
   const companyField = (name: keyof typeof company, label: string) => ({
     label, size: "small" as const, disabled: !state.user.isAdmin, value: company[name], onChange: (e: { target: { value: string } }) => setCompany({ ...company, [name]: e.target.value }),
   });
-  const now = JSON.stringify([f, texts, company, confirmed, publicRequests]);
+  const now = JSON.stringify([f, texts, company, confirmed, publicRequests, publicSuggestions]);
   const [saved] = useState(now);
   const changed = now !== saved;
   const known = (keys: (string | undefined)[], value: string) => (keys.includes(value) ? value : "");
@@ -57,7 +58,7 @@ const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => vo
         await QuotesService.saveConfig({
           iva: parsePercent(f.iva), aiu: { administracion: parsePercent(f.administracion), imprevistos: parsePercent(f.imprevistos), utilidad: parsePercent(f.utilidad) },
           maxPriceAgeDays: Number(f.maxPriceAgeDays), validityDays: Number(f.validityDays), paymentTerms: texts.paymentTerms, scope: texts.scope, notes: texts.notes, company, margin: c.margin, directorEmail: f.directorEmail,
-          lastConsecutive: Number(f.last), taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
+          lastConsecutive: Number(f.last), taskWorkgroupKey: f.taskWorkgroupKey, taskOwnerKey: f.taskOwnerKey, confirmed, publicRequests, publicSuggestions, aiMonthlyLimit: f.aiMonthlyLimit.trim() ? Number(f.aiMonthlyLimit) : NaN,
         });
         await onChanged();
         onSaved();
@@ -89,6 +90,8 @@ const SettingsForm = ({ state, onChanged, onSaved }: Props & { onSaved: () => vo
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>En obra o cantidades, el IVA se calcula sobre la utilidad. En los demás tipos, sobre los ítems cuyo precio no lo incluye. Los del listado de la empresa ya lo incluyen.</Typography>
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={publicRequests} onChange={(e) => setPublicRequests(e.target.checked)} />}
           label="Recibir solicitudes por el formulario público." sx={{ display: "flex" }} />
+        <FormControlLabel disabled={!state.user.isAdmin || !publicRequests} control={<Checkbox checked={publicSuggestions} onChange={(e) => setPublicSuggestions(e.target.checked)} />}
+          label="Sugerir productos del catálogo en ese formulario mientras el cliente escribe. Cualquiera con el enlace podrá ver los nombres, nunca los precios." sx={{ display: "flex" }} />
         <FormControlLabel disabled={!state.user.isAdmin} control={<Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
           label="La empresa confirmó estos valores. Sin esto no se puede aprobar ninguna cotización." />
       </Paper>

@@ -146,7 +146,7 @@ test('desde el formulario público no se lee ni se cambia nada del CRM', async (
   const { db, stored, post, staff } = setup();
   const before = JSON.stringify(db.root);
   const get = await handleIntake(new Request('http://x/api/quote-request?action=list&id=users'), { db, files: { put: async () => {}, get: async () => null }, ip: '1' });
-  expect(await get.json()).toEqual({ open: true });
+  expect(await get.json()).toEqual({ open: true, suggest: true });
   for (const action of ['state', 'list', 'inbox', 'saveConfig', 'request']) assert.equal((await post({ action, id: FORM.id })).status, 400);
   assert.equal(JSON.stringify(db.root), before);
   // Campos de más no llegan a la base, y la respuesta solo trae el radicado.

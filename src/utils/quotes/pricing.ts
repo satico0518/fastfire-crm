@@ -21,6 +21,7 @@ export const CONFIG: QuoteConfig = {
   taskOwnerKey: '',
   aiMonthlyLimit: 100,
   publicRequests: true,
+  publicSuggestions: true,
 };
 
 export const ISSUE_TEXT = {

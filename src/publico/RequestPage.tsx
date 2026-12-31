@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Checkbox, Container, createTheme, CssBaseline, FormControlLabel, IconButton, Link, MenuItem, Paper, Stack, TextField, ThemeProvider, Typography,
+  Alert, Autocomplete, Box, Button, Checkbox, Container, createTheme, CssBaseline, FormControlLabel, IconButton, Link, MenuItem, Paper, Stack, TextField, ThemeProvider, Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
@@ -16,7 +16,46 @@ const theme = createTheme({
 
 const TYPES = [["suministro", "Suministro de equipos o materiales"], ["obra", "Obra o instalación"], ["diseno", "Diseño"], ["mantenimiento", "Mantenimiento"]];
 const EMPTY = { customer: "", taxId: "", contact: "", email: "", phone: "", city: "", type: "", neededBy: "", notes: "", website: "" };
+interface Suggestion { name: string; unit: string }
 interface Row { key: number; description: string; quantity: string; unit: string }
+
+const EMPTY_ROW: Row = { key: 0, description: "", quantity: "", unit: "" };
+
+/** Producto con sugerencias del catálogo. El cliente puede dejar lo que escribió aunque no esté en la lista. */
+const ProductField = ({ row, suggest, onChange }: { row: Row; suggest: boolean; onChange: (change: Partial<Row>) => void }) => {
+  const [options, setOptions] = useState<Suggestion[]>([]);
+  const [typed, setTyped] = useState("");
+
+  useEffect(() => {
+    if (!suggest || typed.trim().length < 3) { setOptions([]); return; }
+    const stop = new AbortController();
+    // Espera una pausa al escribir. Si falla, el campo sigue sirviendo como texto libre.
+    const wait = setTimeout(() => {
+      fetch(`/api/quote-products?q=${encodeURIComponent(typed.trim())}`, { signal: stop.signal })
+        .then((r) => (r.ok ? r.json() : { products: [] })).then((r) => setOptions(r.products ?? [])).catch(() => undefined);
+    }, 250);
+    return () => { clearTimeout(wait); stop.abort(); };
+  }, [suggest, typed]);
+
+  return (
+    <Autocomplete freeSolo disableClearable size="small" sx={{ flex: "1 1 240px" }}
+      options={options} filterOptions={(all) => all} getOptionLabel={(o) => (typeof o === "string" ? o : o.name)}
+      inputValue={row.description}
+      onInputChange={(_e, value, reason) => {
+        if (reason === "input") { onChange({ description: value }); setTyped(value); }
+      }}
+      onChange={(_e, value) => {
+        if (typeof value === "string") return;
+        onChange({ description: value.name, unit: value.unit });
+        setTyped("");
+        document.getElementById(`cantidad-${row.key}`)?.focus();
+      }}
+      // Enter elige la sugerencia; no debe enviar la solicitud a medias.
+      onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+      renderInput={(params) => <TextField {...params} label="Producto" />}
+    />
+  );
+};
 
 const toBase64 = (file: File) => new Promise<{ name: string; base64: string }>((resolve, reject) => {
   const reader = new FileReader();
@@ -31,16 +70,17 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/
 export const RequestPage = () => {
   const [id, setId] = useState(newId);
   const [f, setF] = useState(EMPTY);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[]>([EMPTY_ROW]);
   const [files, setFiles] = useState<File[]>([]);
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [number, setNumber] = useState("");
   const [open, setOpen] = useState(true);
+  const [suggest, setSuggest] = useState(false);
 
   useEffect(() => {
-    fetch("/api/quote-request").then((r) => r.json()).then((r) => setOpen(r.open !== false)).catch(() => undefined);
+    fetch("/api/quote-request").then((r) => r.json()).then((r) => { setOpen(r.open !== false); setSuggest(r.suggest === true); }).catch(() => undefined);
   }, []);
 
   const field = (name: keyof typeof EMPTY, label: string, maxLength: number) => ({
@@ -84,7 +124,7 @@ export const RequestPage = () => {
   const again = () => {
     setId(newId());
     setNumber("");
-    setRows([]);
+    setRows([EMPTY_ROW]);
     setFiles([]);
     setF({ ...f, type: "", neededBy: "", notes: "" });
   };
@@ -127,9 +167,24 @@ export const RequestPage = () => {
                 </TextField>
                 <TextField {...field("neededBy", "Para cuándo la necesitas (opcional)", 10)} type="date" slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today() } }} />
               </Box>
+              <Typography variant="subtitle1" sx={{ mt: 2 }}>Productos</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{suggest ? "Escribe y elige de la lista. Si no aparece, deja lo que escribiste: igual lo cotizamos." : "Si son pocos, escríbelos aquí en lugar de adjuntar un archivo."}</Typography>
+              <Stack spacing={1.5}>
+                {rows.map((r) => (
+                  <Stack key={r.key} direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                    <ProductField row={r} suggest={suggest} onChange={(change) => setRow(r.key, change)} />
+                    <TextField id={`cantidad-${r.key}`} size="small" label="Cantidad" sx={{ width: 110 }} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
+                    <TextField size="small" label="Unidad" sx={{ width: 100 }} value={r.unit} onChange={(e) => setRow(r.key, { unit: e.target.value })} />
+                    <IconButton aria-label="Quitar producto" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><DeleteOutlineIcon /></IconButton>
+                  </Stack>
+                ))}
+              </Stack>
+              {rows.length < INTAKE.maxLines && (
+                <Button onClick={() => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, description: "", quantity: "", unit: "" }])}>Agregar producto</Button>
+              )}
               <Typography variant="subtitle1" sx={{ mt: 2 }}>Archivos</Typography>
               <Typography variant="body2" color="text.secondary">
-                Lo más rápido es llenar <Link href="/plantilla-solicitud.xlsx" download>esta plantilla de Excel</Link> y adjuntarla. También puedes adjuntar tu propio cuadro de cantidades, un PDF o fotos. Máximo {INTAKE.maxFiles} archivos y 4 MB en total.
+                Si son muchos productos, llena <Link href="/plantilla-solicitud.xlsx" download>esta plantilla de Excel</Link> y adjúntala. También puedes adjuntar tu propio cuadro de cantidades, un PDF o fotos. Máximo {INTAKE.maxFiles} archivos y 4 MB en total.
               </Typography>
               {files.map((x, i) => (
                 <Stack key={`${x.name}-${i}`} direction="row" alignItems="center">
@@ -141,21 +196,6 @@ export const RequestPage = () => {
                 Adjuntar archivo
                 <input hidden type="file" multiple accept={INTAKE_FILES} onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
               </Button>
-              <Typography variant="subtitle1" sx={{ mt: 2 }}>Productos</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Si son pocos, escríbelos aquí en lugar de adjuntar un archivo.</Typography>
-              <Stack spacing={1.5}>
-                {rows.map((r) => (
-                  <Stack key={r.key} direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-                    <TextField size="small" label="Producto" sx={{ flex: "1 1 240px" }} value={r.description} onChange={(e) => setRow(r.key, { description: e.target.value })} />
-                    <TextField size="small" label="Cantidad" sx={{ width: 110 }} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
-                    <TextField size="small" label="Unidad" sx={{ width: 100 }} value={r.unit} onChange={(e) => setRow(r.key, { unit: e.target.value })} />
-                    <IconButton aria-label="Quitar producto" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><DeleteOutlineIcon /></IconButton>
-                  </Stack>
-                ))}
-              </Stack>
-              {rows.length < INTAKE.maxLines && (
-                <Button onClick={() => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, description: "", quantity: "", unit: "" }])}>Agregar producto</Button>
-              )}
               <TextField {...field("notes", "Comentarios (opcional)", 2000)} multiline minRows={3} sx={{ mt: 2 }} />
             </Paper>
             {/* Trampa para programas de spam: las personas no la ven ni llegan a ella con el teclado. */}

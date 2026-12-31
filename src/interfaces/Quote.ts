@@ -85,6 +85,8 @@ export interface QuoteConfig {
   aiMonthlyLimit: number;
   /** Si el formulario público recibe solicitudes. */
   publicRequests: boolean;
+  /** Si ese formulario sugiere nombres del catálogo, sin precios, mientras el cliente escribe. */
+  publicSuggestions: boolean;
 }
 
 /** 'descartada' es un borrador eliminado: sale de las listas y queda en el control de consecutivos. */

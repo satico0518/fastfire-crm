@@ -148,6 +148,7 @@ Página `/cotizaciones`, con el permiso `QUOTES` (los administradores también e
 **Formulario público de solicitudes.** Está en `/solicitar-cotizacion/` y es una página aparte (`src/publico/`): no carga Firebase, la sesión ni las rutas del CRM, y `aislamiento.test.ts` lo comprueba. Solo envía datos a `POST /api/quote-request`, que devuelve un número de radicado. Las solicitudes llegan a la pestaña Solicitudes y crean una tarea.
 
 - Admite 3 archivos (Excel, CSV, PDF o imagen) y 4 MB en total. Se revisa que el contenido corresponda a la extensión y se guardan en Netlify Blobs, separados por proyecto de Firebase.
+- Autocompletado: si está encendido en Parámetros, `GET /api/quote-products?q=` devuelve hasta 20 nombres del catálogo con su unidad. Nunca devuelve precios, códigos, marcas ni proveedores. Los nombres quedan públicos.
 - Topes por día: 20 solicitudes por conexión y 150 en total. No usa la IA: un PDF o una foto solo se lee con IA cuando alguien del equipo lo pide.
 - Se abre o se cierra en Parámetros.
 
