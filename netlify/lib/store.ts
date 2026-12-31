@@ -112,7 +112,7 @@ export class Store {
       maxPriceAgeDays: c.maxPriceAgeDays, validityDays: c.validityDays, paymentTerms: perType(c.paymentTerms), scope: perType(c.scope), notes: perType(c.notes), margin,
       company: { header: text(c.company?.header), footer: text(c.company?.footer), bank: text(c.company?.bank), signer: text(c.company?.signer), signerRole: text(c.company?.signerRole) }, confirmed: c.confirmed === true,
       directorEmail: text(c.directorEmail), lastConsecutive: last,
-      taskWorkgroupKey: text(c.taskWorkgroupKey), taskOwnerKey: text(c.taskOwnerKey), aiMonthlyLimit: c.aiMonthlyLimit, publicRequests: c.publicRequests === true,
+      taskWorkgroupKey: text(c.taskWorkgroupKey), taskOwnerKey: text(c.taskOwnerKey), aiMonthlyLimit: c.aiMonthlyLimit, publicRequests: c.publicRequests === true, publicSuggestions: c.publicSuggestions === true,
     } satisfies QuoteConfig });
   }
 

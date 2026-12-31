@@ -14,13 +14,16 @@ const json = (status: number, data: unknown): Response =>
 const MAX_BODY = 6 * 1024 * 1024;
 
 /**
- * Formulario público, sin sesión. Solo sabe hacer dos cosas: decir si está abierto y recibir una
+ * Formulario público, sin sesión. Solo sabe hacer dos cosas: decir si está abierto y sugiere productos, y recibir una
  * solicitud. No devuelve datos del CRM, no abre los archivos y no usa la IA.
  */
 export async function handleIntake(req: Request, { db, files, ip, now = Date.now }: IntakeDeps): Promise<Response> {
   try {
     const store = new Store(db, now);
-    if (req.method === 'GET') return json(200, { open: (await store.config()).publicRequests });
+    if (req.method === 'GET') {
+      const { publicRequests, publicSuggestions } = await store.config();
+      return json(200, { open: publicRequests, suggest: publicRequests && publicSuggestions });
+    }
     if (req.method !== 'POST') return json(405, { error: 'Solicitud no válida' });
     if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) throw new QuoteError('Los archivos superan 4 MB en total');
     let body: Record<string, unknown>;
